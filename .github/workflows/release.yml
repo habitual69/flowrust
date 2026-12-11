@@ -89,7 +89,8 @@ jobs:
             dist/flowrust-linux-x86_64.tar.gz
 
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -122,6 +123,7 @@ jobs:
             dist/flowrust-macos-universal.tar.gz
 
   publish-release:
+    if: always() && needs.resolve-meta.result == 'success' && (needs.build-windows.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success')
     needs: [ resolve-meta, build-windows, build-linux, build-macos ]
     runs-on: ubuntu-latest
     steps:
