@@ -1,0 +1,39 @@
+# Build & package artifacts
+target/
+dist/
+*.exe
+*.dll
+*.deb
+*.old
+*.tmp
+*.log
+
+# Credentials, runtime config & personal data (NEVER commit)
+session.json
+*session*.json
+config.json
+state.json
+dictionary.json
+history.jsonl
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Audio recordings & meeting transcripts
+recordings/
+meetings/
+*.wav
+*.mp3
+*.ogg
+*.flac
+
+# Local scratch / tooling / OS files
+chat-session.md
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db

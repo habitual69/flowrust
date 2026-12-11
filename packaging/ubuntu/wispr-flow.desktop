@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Wispr Flow
+GenericName=Voice Dictation & Meeting Notes
+Comment=Floating voice dictation overlay, meeting notetaker & MCP server
+Exec=/usr/bin/wispr
+Icon=wispr-flow
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Utility;Office;
+Keywords=dictation;voice;speech;transcript;notes;whisper;wispr;
+StartupWMClass=wispr_flow_overlay

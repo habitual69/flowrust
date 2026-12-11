@@ -1,0 +1,56 @@
+[package]
+name = "wispr-cli"
+version = "0.2.0"
+edition = "2021"
+description = "Fast streaming Wispr Flow desktop overlay & CLI (egui + gRPC TranscribeStream)"
+
+[[bin]]
+name = "wispr"
+path = "src/main.rs"
+
+[features]
+default = []
+unix-global-hotkey = ["dep:rdev"]
+
+[dependencies]
+base64 = "0.22"
+clap = { version = "4.5", features = ["derive"] }
+cpal = "0.16"
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+raw-window-handle = "0.6"
+prost = "0.13"
+prost-types = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.41", features = ["rt-multi-thread", "macros", "sync", "time", "io-std"] }
+tokio-stream = "0.1"
+tonic = { version = "0.12", features = ["transport", "tls", "tls-roots"] }
+uuid = { version = "1.11", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+rdev = { version = "0.5", optional = true }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.deb]
+name = "wispr-flow"
+maintainer = "Wispr Flow CLI Contributors"
+section = "utils"
+priority = "optional"
+depends = "$auto, libc6, libasound2t64 | libasound2, libgl1, libegl1, libx11-6, libxkbcommon0, ca-certificates"
+recommends = "xclip | wl-clipboard, xdotool | wtype"
+assets = [
+    ["target/release/wispr", "usr/bin/wispr", "755"],
+    ["packaging/ubuntu/wispr-flow.desktop", "usr/share/applications/wispr-flow.desktop", "644"],
+    ["packaging/ubuntu/wispr-flow-autostart.desktop", "etc/xdg/autostart/wispr-flow.desktop", "644"],
+    ["assets/wispr-flow.svg", "usr/share/icons/hicolor/scalable/apps/wispr-flow.svg", "644"],
+]
+conf-files = ["/etc/xdg/autostart/wispr-flow.desktop"]

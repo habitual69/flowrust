@@ -1,0 +1,32 @@
+name: Build Ubuntu .deb
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ubuntu-deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Ubuntu system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config dpkg-dev \
+            libasound2-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev
+      - name: Run unit tests
+        run: cargo test --release
+      - name: Build Ubuntu .deb package
+        run: |
+          chmod +x packaging/ubuntu/build-deb.sh
+          ./packaging/ubuntu/build-deb.sh
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wispr-flow-ubuntu-deb
+          path: dist/*.deb
