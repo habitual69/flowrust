@@ -16,7 +16,7 @@ unix-global-hotkey = ["dep:rdev"]
 base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
 cpal = "0.16"
-eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard"] }
 raw-window-handle = "0.6"
 prost = "0.13"
 prost-types = "0.13"

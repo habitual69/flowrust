@@ -58,7 +58,6 @@ wispr-project/
 ├── .github/workflows/
 │   ├── ci.yml                              # Windows + Ubuntu CI test & build checks
 │   ├── build-ubuntu-deb.yml                # Automated Ubuntu .deb artifact builder
-│   ├── pages.yml                           # GitHub Pages deployment for docs/ website
 │   └── release.yml                         # Tag-triggered Windows .exe & Ubuntu .deb releases
 ├── assets/
 │   ├── icon_64.rgba                        # Embedded 64x64 overlay window icon
