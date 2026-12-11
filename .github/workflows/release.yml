@@ -1,0 +1,65 @@
+name: Release Windows & Ubuntu Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows release binary
+        run: cargo build --release
+      - name: Prepare Windows artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target\release\wispr.exe dist\wispr-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wispr-windows
+          path: dist/wispr-windows-x86_64.exe
+
+  build-ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Ubuntu build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config dpkg-dev \
+            libasound2-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxkbcommon-dev libwayland-dev \
+            libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev
+      - name: Build Ubuntu .deb package
+        run: |
+          chmod +x packaging/ubuntu/build-deb.sh
+          ./packaging/ubuntu/build-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wispr-ubuntu-deb
+          path: dist/*.deb
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build-windows, build-ubuntu ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/wispr-windows/wispr-windows-x86_64.exe
+            release-assets/wispr-ubuntu-deb/*.deb

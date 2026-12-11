@@ -2,6 +2,9 @@
 
 A lightweight, cross-platform native Rust client for Wispr Flow—combining a floating VSync micro-pill overlay, real-time word-by-word streaming dictation, bot-free dual-channel meeting note-taking, and a headless Model Context Protocol (`mcp`) server in a single binary.
 
+- **Project Website**: [habitual69.github.io/wispr-project](https://habitual69.github.io/wispr-project/) (source in [`docs/`](docs/index.html))
+- **Downloads**: Automated Windows (`.exe`) and Ubuntu (`.deb`) builds are produced via [GitHub Actions](https://github.com/habitual69/wispr-project/actions) and tag-triggered [GitHub Releases](https://github.com/habitual69/wispr-project/releases).
+
 ---
 
 ## Why I Built This
@@ -54,11 +57,18 @@ I rebuilt this application from scratch in **Rust** with one clear goal: **keep 
 wispr-project/
 ├── .github/workflows/
 │   ├── ci.yml                              # Windows + Ubuntu CI test & build checks
-│   └── build-ubuntu-deb.yml                # Automated Ubuntu .deb artifact builder
+│   ├── build-ubuntu-deb.yml                # Automated Ubuntu .deb artifact builder
+│   ├── pages.yml                           # GitHub Pages deployment for docs/ website
+│   └── release.yml                         # Tag-triggered Windows .exe & Ubuntu .deb releases
 ├── assets/
 │   ├── icon_64.rgba                        # Embedded 64x64 overlay window icon
 │   ├── wispr.ico                           # Multi-resolution Windows PE executable icon
 │   └── wispr-flow.svg                      # Scalable Linux desktop/tray vector icon
+├── docs/
+│   ├── index.html                          # Project website & interactive pill preview
+│   ├── styles.css                          # Responsive studio-graphite stylesheet
+│   ├── app.js                              # Live pill simulation, workflow tabs & OS detection
+│   └── wispr-flow.svg                      # Website favicon & header emblem
 ├── packaging/ubuntu/
 │   ├── build-deb.sh                        # Builds dist/wispr-flow_<version>_<arch>.deb
 │   ├── wispr-flow.desktop                  # Desktop application launcher entry

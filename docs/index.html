@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wispr Flow Native — Lightweight Rust Dictation &amp; Meeting Notes</title>
+  <meta name="description" content="A fast, low-memory native Rust desktop overlay for Wispr Flow with live word streaming, push-to-talk, bot-free meeting notes, and a headless stdio MCP server for Windows and Ubuntu." />
+  <link rel="icon" type="image/svg+xml" href="wispr-flow.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" aria-label="Wispr Flow Native home">
+        <img src="wispr-flow.svg" alt="" width="28" height="28" />
+        <span>Wispr Flow Native</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="#why">Why Rust</a>
+        <a href="#download">Download</a>
+        <a href="#workflows">Workflows</a>
+        <a class="nav-repo" href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>Fast voice dictation without the heavy interface lag.</h1>
+          <p class="lead">
+            I use Wispr Flow constantly across different systems, especially on Windows. The transcription response itself is quick, yet on lower-spec machines the Electron desktop app drags and fights the rest of the system for memory. I rebuilt the client in Rust so it stays featherlight while keeping every workflow crisp.
+          </p>
+          <div class="hero-actions">
+            <a id="primary-download-btn" class="btn btn-primary" href="#download">
+              Download or Build
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">
+              View Source on GitHub
+            </a>
+          </div>
+          <p class="platform-note" id="detected-platform-note">
+            Single native Rust binary for Windows (<code>wispr.exe</code>), Ubuntu Linux (<code>.deb</code>), and macOS.
+          </p>
+        </div>
+
+        <div class="hero-stage" aria-label="Interactive floating pill overlay preview">
+          <div class="stage-window">
+            <div class="stage-chrome">
+              <div class="stage-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="stage-title">Active editor — Notes.md</span>
+              <button type="button" class="stage-trigger" id="demo-toggle-btn">
+                Simulate dictation
+              </button>
+            </div>
+            <div class="stage-editor">
+              <p class="editor-line muted-line"># Weekly Engineering Sync</p>
+              <p class="editor-line">
+                <span id="editor-typed-text">Hold Ctrl + Shift + Space from any app to stream words directly into your cursor.</span><span class="editor-cursor" aria-hidden="true"></span>
+              </p>
+            </div>
+
+            <div class="overlay-dock">
+              <div class="live-bubble" id="demo-live-bubble" data-state="hidden" aria-live="polite">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span class="live-timer" id="demo-timer">0:00</span>
+                <div class="live-words" id="demo-words">Listening...</div>
+                <button type="button" class="live-cancel" id="demo-cancel-btn" title="Cancel preview" aria-label="Cancel preview">
+                  &times;
+                </button>
+              </div>
+
+              <button type="button" class="floating-pill" id="demo-pill" data-phase="idle" aria-label="Toggle live dictation preview">
+                <span class="pill-dash" aria-hidden="true"></span>
+                <span class="pill-mic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="3" width="6" height="10" rx="3" fill="currentColor" stroke="none"></rect>
+                    <path d="M5 11a7 7 0 0 0 14 0"></path>
+                    <line x1="12" y1="18" x2="12" y2="21"></line>
+                    <line x1="8" y1="21" x2="16" y2="21"></line>
+                  </svg>
+                </span>
+                <span class="pill-wave" id="demo-wave" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span>
+                </span>
+                <span class="pill-toast-check" aria-hidden="true">✓</span>
+              </button>
+            </div>
+          </div>
+          <p class="stage-caption">
+            Interactive replica of the <code>egui</code> overlay: click the pill or press <strong>Simulate dictation</strong> to watch the word-by-word stream and paste toast.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="why" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built to stay out of your system’s way</h2>
+          <p>
+            Instead of bundling a separate browser engine just to draw a tiny status pill, every subsystem uses native OS APIs and bounded streaming buffers.
+          </p>
+        </div>
+
+        <div class="architecture-grid">
+          <div class="arch-column">
+            <h3>Where the savings come from</h3>
+            <ul class="clean-list">
+              <li>
+                <strong>Native GPU micro-pill overlay</strong> — Rendered via Rust <code>eframe</code> (<code>egui</code> Glow) and clipped cleanly with Win32 <code>CombineRgn</code>. When idle, it pauses animation timers instead of ticking in the background.
+              </li>
+              <li>
+                <strong>Streaming 50 ms PCM capture</strong> — Audio captures via <code>cpal</code>, resamples cleanly to 16 kHz mono, and feeds a pre-warmed <code>tonic</code> gRPC HTTP/2 connection so first words appear rapidly.
+              </li>
+              <li>
+                <strong>Bounded meeting note streaming</strong> — Dual-channel mic and system loopback audio runs through voice activity detection (<code>VAD</code>) and flushes segments directly to Markdown and JSONL on disk without holding hours of PCM audio in RAM.
+              </li>
+              <li>
+                <strong>On-demand MCP server</strong> — Running <code>wispr mcp</code> speaks JSON-RPC over stdio only when an AI assistant connects, consuming zero background memory when closed.
+              </li>
+            </ul>
+          </div>
+
+          <div class="arch-column arch-spec">
+            <h3>Core runtime footprint</h3>
+            <dl class="spec-table">
+              <div>
+                <dt>UI &amp; Audio Engine</dt>
+                <dd>Rust + egui + cpal</dd>
+              </div>
+              <div>
+                <dt>Dictation Transport</dt>
+                <dd>Pre-warmed gRPC HTTP/2 + HTTP fallback</dd>
+              </div>
+              <div>
+                <dt>Live Chunk Cadence</dt>
+                <dd>350 ms pause / 800 ms max with 150 ms overlap</dd>
+              </div>
+              <div>
+                <dt>Push-to-Talk Polling</dt>
+                <dd>Win32 key state + Unix IPC socket (<code>wispr ctl</code>)</dd>
+              </div>
+              <div>
+                <dt>Startup Integration</dt>
+                <dd>Windows <code>HKCU\...\Run</code>, Linux XDG autostart, macOS LaunchAgent</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section section-tinted">
+      <div class="container">
+        <div class="section-head">
+          <h2>Download and install</h2>
+          <p>
+            Grab automated release artifacts from GitHub Actions or Releases, or compile locally from source in under two minutes with Rust installed.
+          </p>
+        </div>
+
+        <div class="download-split">
+          <article class="platform-pane" id="pane-windows">
+            <div class="pane-head">
+              <h3>Windows (x64)</h3>
+              <span class="pane-tag">wispr.exe</span>
+            </div>
+            <p>
+              Starts silently in your system tray with no console window, automatically enables Windows login startup, remembers pill position, and binds global <code>Ctrl + Shift + Space</code> push-to-talk.
+            </p>
+            <div class="pane-actions">
+              <a class="btn btn-primary" href="https://github.com/habitual69/wispr-project/releases" target="_blank" rel="noopener">
+                GitHub Releases
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project/actions/workflows/ci.yml" target="_blank" rel="noopener">
+                CI Windows Build
+              </a>
+            </div>
+            <div class="code-box">
+              <div class="code-head">
+                <span>Build from source (PowerShell)</span>
+                <button type="button" class="copy-btn" data-copy="cargo build --release&#10;.\target\release\wispr.exe">Copy</button>
+              </div>
+              <pre><code>cargo build --release
+.\target\release\wispr.exe</code></pre>
+            </div>
+          </article>
+
+          <article class="platform-pane" id="pane-ubuntu">
+            <div class="pane-head">
+              <h3>Ubuntu / Debian Linux</h3>
+              <span class="pane-tag">.deb package</span>
+            </div>
+            <p>
+              Includes <code>/usr/bin/wispr</code>, application desktop launcher, scalable vector icon, <code>wispr ctl</code> Wayland IPC support, and <code>/etc/xdg/autostart/wispr-flow.desktop</code> for automatic login startup.
+            </p>
+            <div class="pane-actions">
+              <a class="btn btn-primary" href="https://github.com/habitual69/wispr-project/actions/workflows/build-ubuntu-deb.yml" target="_blank" rel="noopener">
+                Download .deb Artifact
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project/blob/main/packaging/ubuntu/build-deb.sh" target="_blank" rel="noopener">
+                View .deb Script
+              </a>
+            </div>
+            <div class="code-box">
+              <div class="code-head">
+                <span>Build &amp; install .deb on Ubuntu 22.04 / 24.04</span>
+                <button type="button" class="copy-btn" data-copy="sudo apt update &amp;&amp; sudo apt install -y build-essential pkg-config dpkg-dev libasound2-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev&#10;./packaging/ubuntu/build-deb.sh&#10;sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb">Copy</button>
+              </div>
+              <pre><code>sudo apt update &amp;&amp; sudo apt install -y build-essential pkg-config dpkg-dev \
+  libasound2-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxkbcommon-dev \
+  libwayland-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev
+./packaging/ubuntu/build-deb.sh
+sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb</code></pre>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflows" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Everything inside one binary</h2>
+          <p>
+            Switch tabs below to inspect the daily dictation controls, bot-free meeting notetaker commands, and stdio MCP setup.
+          </p>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Workflow guides">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="dictation">Dictation &amp; Rewrite</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="meetings">Meeting Notes</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="mcp">MCP &amp; CLI</button>
+        </div>
+
+        <div class="tab-panels">
+          <div class="tab-panel is-active" data-panel="dictation">
+            <div class="panel-grid">
+              <div>
+                <h3>Hold, speak, release</h3>
+                <p>
+                  Press and hold <strong>Ctrl + Shift + Space</strong> anywhere to start recording immediately without stealing window focus. Words stream into the rounded bubble above the pill and auto-paste as soon as you release.
+                </p>
+                <p>
+                  Highlight existing text and hold <strong>Ctrl + Shift + E</strong> to speak a rewrite instruction such as making a reply shorter or fixing tone.
+                </p>
+              </div>
+              <div class="code-box">
+                <div class="code-head">
+                  <span>Custom dictionary, snippets &amp; hotkeys</span>
+                  <button type="button" class="copy-btn" data-copy="wispr dict add &quot;Kubernetes&quot; --star&#10;wispr dict replace &quot;kube ctl&quot; &quot;kubectl&quot;&#10;wispr config --dictation-hotkey &quot;Ctrl+Shift+Space&quot;&#10;wispr autostart on">Copy</button>
+                </div>
+                <pre><code>wispr dict add "Kubernetes" --star
+wispr dict replace "kube ctl" "kubectl"
+wispr config --dictation-hotkey "Ctrl+Shift+Space"
+wispr autostart on</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="meetings">
+            <div class="panel-grid">
+              <div>
+                <h3>Bot-free meeting capture</h3>
+                <p>
+                  Record both your microphone (<code>[You]</code>) and system audio (<code>[Them]</code>) directly on disk without inviting a recording bot into your Zoom, Teams, or Google Meet calls.
+                </p>
+                <p>
+                  Generates Markdown notes (with optional Obsidian YAML frontmatter), JSONL transcripts, calendar-matched meeting titles from <code>.ics</code> feeds, <code>.srt</code>/<code>.vtt</code> exports, and on-demand LLM summaries.
+                </p>
+              </div>
+              <div class="code-box">
+                <div class="code-head">
+                  <span>Meeting notes CLI</span>
+                  <button type="button" class="copy-btn" data-copy="wispr meeting start --title &quot;Sprint Review&quot;&#10;wispr meeting bookmark latest --note &quot;Decision&quot;&#10;wispr meeting rename-speaker latest &quot;Them&quot; &quot;Alex&quot;&#10;wispr meeting summarize latest">Copy</button>
+                </div>
+                <pre><code>wispr meeting start --title "Sprint Review"
+wispr meeting bookmark latest --note "Decision"
+wispr meeting rename-speaker latest "Them" "Alex"
+wispr meeting summarize latest</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-panel="mcp">
+            <div class="panel-grid">
+              <div>
+                <h3>Connect Claude, Gemini, or your IDE</h3>
+                <p>
+                  Point any Model Context Protocol client at <code>wispr mcp</code> to search transcripts, read latest meeting notes, add bookmarks, inspect history, or pull <code>.ics</code> calendar context over stdio.
+                </p>
+                <p>
+                  On Wayland desktops where OS-wide keyboard sniffing is restricted, bind desktop shortcuts directly to <code>wispr ctl toggle</code> or <code>wispr ctl meeting-toggle</code>.
+                </p>
+              </div>
+              <div class="code-box">
+                <div class="code-head">
+                  <span>MCP server config JSON</span>
+                  <button type="button" class="copy-btn" data-copy="{&#10;  &quot;mcpServers&quot;: {&#10;    &quot;wispr&quot;: {&#10;      &quot;command&quot;: &quot;/usr/bin/wispr&quot;,&#10;      &quot;args&quot;: [&quot;mcp&quot;]&#10;    }&#10;  }&#10;}">Copy</button>
+                </div>
+                <pre><code>{
+  "mcpServers": {
+    "wispr": {
+      "command": "/usr/bin/wispr",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Wispr Flow Native</strong>
+        <span class="footer-note">Credentials (<code>session.json</code>), config, recordings, and transcripts remain strictly local on your machine.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/habitual69/wispr-project/actions" target="_blank" rel="noopener">CI Builds</a>
+        <a href="https://github.com/habitual69/wispr-project/blob/main/README.md" target="_blank" rel="noopener">Documentation</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171923"/>
+      <stop offset="100%" stop-color="#0D0F16"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#76E3FF"/>
+      <stop offset="100%" stop-color="#8B7DFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="url(#bg)" stroke="url(#rim)" stroke-width="8"/>
+  <rect x="104" y="54" width="48" height="84" rx="24" fill="#F4F6FC"/>
+  <rect x="116" y="78" width="24" height="6" rx="3" fill="#171923" opacity="0.45"/>
+  <rect x="116" y="94" width="24" height="6" rx="3" fill="#171923" opacity="0.45"/>
+  <path d="M80 116v12a48 48 0 0 0 96 0v-12" fill="none" stroke="url(#rim)" stroke-width="12" stroke-linecap="round"/>
+  <line x1="128" y1="176" x2="128" y2="202" stroke="#F4F6FC" stroke-width="12" stroke-linecap="round"/>
+  <line x1="98" y1="202" x2="158" y2="202" stroke="#F4F6FC" stroke-width="12" stroke-linecap="round"/>
+</svg>
