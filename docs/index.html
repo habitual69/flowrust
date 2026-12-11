@@ -3,9 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wispr Flow Native — Lightweight Rust Dictation &amp; Meeting Notes</title>
-  <meta name="description" content="A fast, low-memory native Rust desktop overlay for Wispr Flow with live word streaming, push-to-talk, bot-free meeting notes, and a headless stdio MCP server for Windows and Ubuntu." />
+  <title>Unofficial Rust Client for Wispr Flow — Lightweight Dictation &amp; Meeting Notes</title>
+  <meta name="description" content="Independent, unofficial open-source Rust desktop overlay and CLI built for Wispr Flow. Requires your own active Wispr Flow account and subscription." />
   <link rel="icon" type="image/svg+xml" href="wispr-flow.svg" />
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("wispr-theme");
+        const preferred = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = stored === "dark" || stored === "light" ? stored : preferred;
+      } catch {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -14,14 +25,25 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="#top" aria-label="Wispr Flow Native home">
+      <a class="brand" href="#top" aria-label="Unofficial Rust Client for Wispr Flow home">
         <img src="wispr-flow.svg" alt="" width="28" height="28" />
-        <span>Wispr Flow Native</span>
+        <span>Rust Client for Wispr Flow</span>
       </a>
       <nav class="nav" aria-label="Primary navigation">
         <a href="#why">Why Rust</a>
         <a href="#download">Download</a>
         <a href="#workflows">Workflows</a>
+        <a href="#notice">Legal &amp; License</a>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false" aria-label="Switch color theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"></path>
+          </svg>
+          <span id="theme-label">Dark</span>
+        </button>
         <a class="nav-repo" href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -33,7 +55,7 @@
         <div class="hero-copy">
           <h1>Fast voice dictation without the heavy interface lag.</h1>
           <p class="lead">
-            I use Wispr Flow constantly across different systems, especially on Windows. The transcription response itself is quick, yet on lower-spec machines the Electron desktop app drags and fights the rest of the system for memory. I rebuilt the client in Rust so it stays featherlight while keeping every workflow crisp.
+            I use Wispr Flow constantly across different systems, especially on Windows. The transcription response itself is quick, yet on lower-spec machines the official desktop interface can drag and fight the rest of the OS for memory. I built this unofficial Rust client for my own setup—and opened the code under MIT so others can use or contribute to it—while connecting strictly with your own Wispr Flow account and subscription.
           </p>
           <div class="hero-actions">
             <a id="primary-download-btn" class="btn btn-primary" href="#download">
@@ -45,6 +67,9 @@
           </div>
           <p class="platform-note" id="detected-platform-note">
             Single native Rust binary for Windows (<code>wispr.exe</code>), Ubuntu Linux (<code>.deb</code>), and macOS.
+          </p>
+          <p class="req-callout">
+            <strong>Requires a valid Wispr Flow subscription:</strong> this independent open-source client does not include hosted speech-to-text credits or bypass account limits.
           </p>
         </div>
 
@@ -164,7 +189,7 @@
         <div class="section-head">
           <h2>Download and install</h2>
           <p>
-            Grab automated release artifacts from GitHub Actions or Releases, or compile locally from source in under two minutes with Rust installed.
+            Grab automated release artifacts from GitHub Actions or Releases, or compile locally from source in under two minutes with Rust installed. Sign in with your existing Wispr Flow subscription after launching.
           </p>
         </div>
 
@@ -321,16 +346,58 @@ wispr meeting summarize latest</code></pre>
         </div>
       </div>
     </section>
+
+    <section id="notice" class="section section-tinted">
+      <div class="container">
+        <div class="section-head">
+          <h2>Legal notice, subscription &amp; open-source terms</h2>
+          <p>
+            Built originally as a personal utility for lower-spec computers and shared publicly under the MIT License for anyone who wants to study, fork, or improve it.
+          </p>
+        </div>
+
+        <div class="notice-grid">
+          <div class="notice-box">
+            <h3>No affiliation &amp; trademark notice</h3>
+            <p>
+              This project is an independent, unofficial client and is <strong>not affiliated with, endorsed by, sponsored by, or connected to Wispr AI, Inc.</strong> "Wispr Flow" and related marks belong to their respective owners and are used solely to describe service compatibility.
+            </p>
+          </div>
+
+          <div class="notice-box">
+            <h3>Active Wispr Flow subscription required</h3>
+            <p>
+              You must authenticate with your own valid Wispr Flow account and active subscription. Nothing in this codebase bypasses authentication, unlocks paid quotas, or proxies service traffic. Optional LLM summaries and voice rewrites also use your own BYOK API key.
+            </p>
+          </div>
+
+          <div class="notice-box">
+            <h3>MIT License &amp; "AS-IS" disclaimer</h3>
+            <p>
+              Source code is released under the <a class="inline-link" href="https://github.com/habitual69/wispr-project/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a> and provided strictly <strong>"AS IS"</strong> without warranty of any kind. Contributors are free to inspect, modify, and submit improvements.
+            </p>
+          </div>
+
+          <div class="notice-box">
+            <h3>Terms &amp; recording consent</h3>
+            <p>
+              End users are responsible for complying with Wispr AI’s Terms of Service as well as local one-party or two-party audio recording consent laws before capturing meeting or system loopback audio.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <strong>Wispr Flow Native</strong>
-        <span class="footer-note">Credentials (<code>session.json</code>), config, recordings, and transcripts remain strictly local on your machine.</span>
+        <strong>Unofficial Rust Client for Wispr Flow</strong>
+        <span class="footer-note">MIT Licensed &middot; Requires your own active Wispr Flow account &middot; Credentials (<code>session.json</code>) stay local.</span>
       </div>
       <div class="footer-links">
         <a href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/habitual69/wispr-project/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
         <a href="https://github.com/habitual69/wispr-project/actions" target="_blank" rel="noopener">CI Builds</a>
         <a href="https://github.com/habitual69/wispr-project/blob/main/README.md" target="_blank" rel="noopener">Documentation</a>
       </div>

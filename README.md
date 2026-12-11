@@ -1,9 +1,11 @@
-# Wispr Flow Native (Rust Desktop Overlay, Meeting Notetaker & MCP Server)
+# Unofficial Rust Client for Wispr Flow
 
-A lightweight, cross-platform native Rust client for Wispr Flow—combining a floating VSync micro-pill overlay, real-time word-by-word streaming dictation, bot-free dual-channel meeting note-taking, and a headless Model Context Protocol (`mcp`) server in a single binary.
+> **Disclaimer & Subscription Requirement:** This is an **unofficial, independent open-source project** created originally for personal use on low-spec hardware and shared under the [MIT License](LICENSE) so others can use or contribute to it. It is **not affiliated with, endorsed by, or sponsored by Wispr AI, Inc.** Using this client **requires your own valid Wispr Flow account and active Wispr Flow subscription**; nothing here bypasses authentication or provides free service access.
 
-- **Project Website**: [habitual69.github.io/wispr-project](https://habitual69.github.io/wispr-project/) (source in [`docs/`](docs/index.html))
-- **Downloads**: Automated Windows (`.exe`) and Ubuntu (`.deb`) builds are produced via [GitHub Actions](https://github.com/habitual69/wispr-project/actions) and tag-triggered [GitHub Releases](https://github.com/habitual69/wispr-project/releases).
+A lightweight, cross-platform native Rust client built to work with Wispr Flow—combining a floating VSync micro-pill overlay, real-time word-by-word streaming dictation, bot-free dual-channel meeting note-taking, and a headless Model Context Protocol (`mcp`) server in a single binary.
+
+- **Project Website (Light & Dark Mode):** [habitual69.github.io/wispr-project](https://habitual69.github.io/wispr-project/) (source in [`docs/`](docs/index.html))
+- **Downloads:** Automated Windows (`.exe`) and Ubuntu (`.deb`) builds are produced via [GitHub Actions](https://github.com/habitual69/wispr-project/actions) and tag-triggered [GitHub Releases](https://github.com/habitual69/wispr-project/releases).
 
 ---
 
@@ -203,8 +205,10 @@ On Windows, point `"command"` to your compiled `wispr.exe` path (for example `"C
 
 ---
 
-## Security & Privacy Notes
+## Security, Privacy & Legal Notice
 
-- **Never commit runtime files or credentials**: `.gitignore` excludes `session.json`, `*session*.json`, `config.json`, `state.json`, `dictionary.json`, `history.jsonl`, `meetings/`, `recordings/`, `*.wav`, `.env*`, and compiled binaries (`*.exe`, `*.deb`, `dist/`, `target/`).
-- Credentials are stored locally per user (`%APPDATA%\WisprFlowCLI\` on Windows, `~/.config/wispr-cli/` on Linux, `~/Library/Application Support/WisprFlowCLI/` on macOS).
-- Optional summarization/rewrite keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) are read only from environment variables or your local `config.json`—no secrets are embedded in the repository.
+- **Non-Affiliation & Trademarks**: This repository is an independent, unofficial open-source client created originally for personal use. It is **not affiliated with, endorsed by, or sponsored by Wispr AI, Inc.** `"Wispr Flow"` and associated trademarks belong to their respective owners and are referenced strictly to identify compatibility.
+- **Requires Your Own Wispr Flow Subscription**: Users must sign in with their own valid Wispr Flow account and active subscription. Optional meeting summarization, Q&A, and voice rewrite features also use your own BYOK API key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` from environment variables or local `config.json`).
+- **Recording Consent & Terms Compliance**: You are solely responsible for complying with Wispr AI's Terms of Service and applicable one-party / two-party audio recording consent laws when using microphone or system loopback capture.
+- **Never commit runtime files or credentials**: `.gitignore` excludes `session.json`, `*session*.json`, `config.json`, `state.json`, `dictionary.json`, `history.jsonl`, `meetings/`, `recordings/`, `*.wav`, `.env*`, and compiled binaries (`*.exe`, `*.deb`, `dist/`, `target/`). Credentials stay local (`%APPDATA%\WisprFlowCLI\` on Windows, `~/.config/wispr-cli/` on Linux, `~/Library/Application Support/WisprFlowCLI/` on macOS).
+- **License**: Released under the [MIT License](LICENSE) and provided strictly **"AS IS"**, without warranty of any kind.

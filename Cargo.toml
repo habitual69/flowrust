@@ -2,7 +2,9 @@
 name = "wispr-cli"
 version = "0.2.0"
 edition = "2021"
-description = "Fast streaming Wispr Flow desktop overlay & CLI (egui + gRPC TranscribeStream)"
+license = "MIT"
+repository = "https://github.com/habitual69/wispr-project"
+description = "Unofficial lightweight Rust desktop overlay & CLI for Wispr Flow (requires an active account)"
 
 [[bin]]
 name = "wispr"

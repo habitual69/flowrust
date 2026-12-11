@@ -1,4 +1,49 @@
 (() => {
+  // Theme switcher (Light / Dark with persisted preference & OS fallback)
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  const themeLabel = document.getElementById("theme-label");
+  const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    const isDark = theme === "dark";
+    if (themeBtn) {
+      themeBtn.setAttribute("aria-pressed", String(isDark));
+    }
+    if (themeLabel) {
+      themeLabel.textContent = isDark ? "Light" : "Dark";
+    }
+  }
+
+  const initialTheme =
+    root.dataset.theme === "dark" || root.dataset.theme === "light"
+      ? root.dataset.theme
+      : colorSchemeQuery.matches
+      ? "dark"
+      : "light";
+  applyTheme(initialTheme);
+
+  themeBtn?.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try {
+      localStorage.setItem("wispr-theme", next);
+    } catch {
+      // ignore storage failure in private browsing
+    }
+  });
+
+  colorSchemeQuery.addEventListener("change", (event) => {
+    try {
+      if (localStorage.getItem("wispr-theme")) return;
+    } catch {
+      // ignore
+    }
+    applyTheme(event.matches ? "dark" : "light");
+  });
+
+  // Interactive hero floating pill demo
   const pill = document.getElementById("demo-pill");
   const toggleBtn = document.getElementById("demo-toggle-btn");
   const cancelBtn = document.getElementById("demo-cancel-btn");
