@@ -9,8 +9,9 @@ use crate::dictation::AppContextInfo;
 use eframe::egui;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc as std_mpsc;
@@ -497,4 +498,72 @@ pub fn show_context_menu() {}
 
 pub fn shutdown_tray() {
     let _ = fs::remove_file(ipc_socket_path());
+}
+
+/// Persistent hardware + user identity used as key material for session sealing on macOS/Linux.
+pub fn machine_key_material() -> Vec<u8> {
+    let mut parts = Vec::with_capacity(128);
+    #[cfg(target_os = "macos")]
+    {
+        parts.extend_from_slice(b"flowrust-macos-hw-v1|");
+        if let Ok(out) = Command::new("ioreg")
+            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(line) = text.lines().find(|l| l.contains("IOPlatformUUID")) {
+                    parts.extend_from_slice(line.trim().as_bytes());
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        parts.extend_from_slice(b"flowrust-linux-hw-v1|");
+        if let Ok(mid) = fs::read_to_string("/etc/machine-id")
+            .or_else(|_| fs::read_to_string("/var/lib/dbus/machine-id"))
+        {
+            parts.extend_from_slice(mid.trim().as_bytes());
+        } else if let Ok(host) = fs::read_to_string("/etc/hostname") {
+            parts.extend_from_slice(host.trim().as_bytes());
+        }
+        parts.push(b'|');
+        if let Ok(uuid) = fs::read_to_string("/sys/class/dmi/id/product_uuid") {
+            parts.extend_from_slice(uuid.trim().as_bytes());
+        }
+    }
+    parts.push(b'|');
+    if let Ok(user) = std::env::var("USER").or_else(|_| std::env::var("LOGNAME")) {
+        parts.extend_from_slice(user.as_bytes());
+    }
+    parts.push(b'|');
+    if let Ok(home) = std::env::var("HOME") {
+        parts.extend_from_slice(home.as_bytes());
+    }
+    parts
+}
+
+pub fn protect_local_secret(data: &[u8], _entropy: &[u8]) -> Result<(Vec<u8>, &'static str), String> {
+    Ok((data.to_vec(), "hw-aead"))
+}
+
+pub fn unprotect_local_secret(
+    blob: &[u8],
+    _entropy: &[u8],
+    backend: &str,
+) -> Result<Vec<u8>, String> {
+    if backend != "hw-aead" {
+        return Err(format!(
+            "Session was sealed on another platform backend ({backend}) and cannot be decrypted on this system."
+        ));
+    }
+    Ok(blob.to_vec())
+}
+
+pub fn restrict_secret_file_permissions(path: &Path) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+    }
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
 }

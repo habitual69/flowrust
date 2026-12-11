@@ -13,6 +13,7 @@ use eframe::egui;
 use std::ffi::c_void;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
 use std::sync::{mpsc as std_mpsc, Mutex};
 
@@ -32,9 +33,12 @@ const ERROR_ALREADY_EXISTS: u32 = 183;
 const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
 const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as i32 as isize;
 const KEY_READ: u32 = 0x0002_0019;
+const KEY_WOW64_64KEY: u32 = 0x0100;
 const KEY_SET_VALUE: u32 = 0x0002;
 const REG_SZ: u32 = 1;
+const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x01;
 const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const AUTOSTART_VALUE_NAME: &str = "WisprFlowCLI";
 
@@ -251,6 +255,12 @@ struct IconInfo {
     hbm_color: Handle,
 }
 
+#[repr(C)]
+struct DataBlob {
+    cb_data: u32,
+    pb_data: *mut u8,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn AttachConsole(dw_process_id: u32) -> i32;
@@ -264,8 +274,19 @@ extern "system" {
     fn GetModuleHandleW(lp_module_name: *const u16) -> Handle;
     fn GlobalAlloc(u_flags: u32, dw_bytes: usize) -> Handle;
     fn GlobalFree(h_mem: Handle) -> Handle;
+    fn LocalFree(h_mem: Handle) -> Handle;
     fn GlobalLock(h_mem: Handle) -> *mut c_void;
     fn GlobalUnlock(h_mem: Handle) -> i32;
+    fn GetVolumeInformationW(
+        lp_root_path_name: *const u16,
+        lp_volume_name_buffer: *mut u16,
+        n_volume_name_size: u32,
+        lp_volume_serial_number: *mut u32,
+        lp_maximum_component_length: *mut u32,
+        lp_file_system_flags: *mut u32,
+        lp_file_system_name_buffer: *mut u16,
+        n_file_system_name_size: u32,
+    ) -> i32;
     fn OpenProcess(dw_desired_access: u32, b_inherit_handle: i32, dw_process_id: u32) -> Handle;
     fn QueryFullProcessImageNameW(
         h_process: Handle,
@@ -427,6 +448,28 @@ extern "system" {
 #[link(name = "shell32")]
 extern "system" {
     fn Shell_NotifyIconW(dw_message: u32, lp_data: *const NotifyIconDataW) -> i32;
+}
+
+#[link(name = "crypt32")]
+extern "system" {
+    fn CryptProtectData(
+        p_data_in: *const DataBlob,
+        sz_data_descr: *const u16,
+        p_optional_entropy: *const DataBlob,
+        pv_reserved: *mut c_void,
+        p_prompt_struct: *mut c_void,
+        dw_flags: u32,
+        p_data_out: *mut DataBlob,
+    ) -> i32;
+    fn CryptUnprotectData(
+        p_data_in: *const DataBlob,
+        ppsz_data_descr: *mut *mut u16,
+        p_optional_entropy: *const DataBlob,
+        pv_reserved: *mut c_void,
+        p_prompt_struct: *mut c_void,
+        dw_flags: u32,
+        p_data_out: *mut DataBlob,
+    ) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -721,6 +764,173 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
         }
     }
 }
+
+fn read_hklm_string(subkey_name: &str, value_name: &str) -> Option<String> {
+    unsafe {
+        let mut hkey = 0isize;
+        let subkey = to_wide(subkey_name);
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            0,
+            KEY_READ | KEY_WOW64_64KEY,
+            &mut hkey,
+        ) != 0
+        {
+            return None;
+        }
+        let val = to_wide(value_name);
+        let mut typ = 0u32;
+        let mut buf = [0u8; 512];
+        let mut sz = buf.len() as u32;
+        let rc = RegQueryValueExW(
+            hkey,
+            val.as_ptr(),
+            std::ptr::null_mut(),
+            &mut typ,
+            buf.as_mut_ptr(),
+            &mut sz,
+        );
+        RegCloseKey(hkey);
+        if rc != 0 || sz < 2 || typ != REG_SZ {
+            return None;
+        }
+        let words = (sz as usize / 2).min(buf.len() / 2);
+        let u16s: Vec<u16> = buf[..words * 2]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .take_while(|&w| w != 0)
+            .collect();
+        let s = String::from_utf16_lossy(&u16s).trim().to_string();
+        (!s.is_empty()).then_some(s)
+    }
+}
+
+/// Persistent machine + Windows account fingerprint used as key material for session sealing.
+pub fn machine_key_material() -> Vec<u8> {
+    let mut parts = Vec::with_capacity(128);
+    parts.extend_from_slice(b"flowrust-win32-hw-v1|");
+    if let Some(guid) = read_hklm_string(r"SOFTWARE\Microsoft\Cryptography", "MachineGuid") {
+        parts.extend_from_slice(guid.as_bytes());
+    }
+    parts.push(b'|');
+    unsafe {
+        let root = to_wide("C:\\");
+        let mut serial = 0u32;
+        if GetVolumeInformationW(
+            root.as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            &mut serial,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0,
+        ) != 0
+        {
+            parts.extend_from_slice(&serial.to_le_bytes());
+        }
+    }
+    parts.push(b'|');
+    if let Ok(comp) = std::env::var("COMPUTERNAME") {
+        parts.extend_from_slice(comp.as_bytes());
+    }
+    parts.push(b'|');
+    if let Ok(user) = std::env::var("USERNAME") {
+        parts.extend_from_slice(user.as_bytes());
+    }
+    parts
+}
+
+pub fn protect_local_secret(data: &[u8], entropy: &[u8]) -> Result<(Vec<u8>, &'static str), String> {
+    let in_blob = DataBlob {
+        cb_data: u32::try_from(data.len()).map_err(|_| "Secret too large for DPAPI".to_string())?,
+        pb_data: data.as_ptr() as *mut u8,
+    };
+    let ent_blob = DataBlob {
+        cb_data: u32::try_from(entropy.len())
+            .map_err(|_| "Entropy too large for DPAPI".to_string())?,
+        pb_data: entropy.as_ptr() as *mut u8,
+    };
+    let mut out_blob = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let descr = to_wide("FlowRust Session Vault");
+    let ok = unsafe {
+        CryptProtectData(
+            &in_blob,
+            descr.as_ptr(),
+            &ent_blob,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 || out_blob.pb_data.is_null() {
+        let err = unsafe { GetLastError() };
+        return Err(format!("Windows DPAPI encryption failed (code {err})"));
+    }
+    let slice =
+        unsafe { std::slice::from_raw_parts(out_blob.pb_data, out_blob.cb_data as usize) };
+    let wrapped = slice.to_vec();
+    unsafe {
+        LocalFree(out_blob.pb_data.cast());
+    }
+    Ok((wrapped, "dpapi+hw-aead"))
+}
+
+pub fn unprotect_local_secret(
+    blob: &[u8],
+    entropy: &[u8],
+    backend: &str,
+) -> Result<Vec<u8>, String> {
+    if backend != "dpapi+hw-aead" {
+        return Err(format!(
+            "Session was sealed on another platform backend ({backend}) and cannot be decrypted on Windows."
+        ));
+    }
+    let in_blob = DataBlob {
+        cb_data: u32::try_from(blob.len()).map_err(|_| "DPAPI payload too large".to_string())?,
+        pb_data: blob.as_ptr() as *mut u8,
+    };
+    let ent_blob = DataBlob {
+        cb_data: u32::try_from(entropy.len()).map_err(|_| "Entropy too large".to_string())?,
+        pb_data: entropy.as_ptr() as *mut u8,
+    };
+    let mut out_blob = DataBlob {
+        cb_data: 0,
+        pb_data: std::ptr::null_mut(),
+    };
+    let ok = unsafe {
+        CryptUnprotectData(
+            &in_blob,
+            std::ptr::null_mut(),
+            &ent_blob,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if ok == 0 || out_blob.pb_data.is_null() {
+        return Err(
+            "Failed to unlock session.json with Windows DPAPI (wrong machine or Windows user)."
+                .to_string(),
+        );
+    }
+    let slice =
+        unsafe { std::slice::from_raw_parts_mut(out_blob.pb_data, out_blob.cb_data as usize) };
+    let plain = slice.to_vec();
+    slice.fill(0);
+    unsafe {
+        LocalFree(out_blob.pb_data.cast());
+    }
+    Ok(plain)
+}
+
+pub fn restrict_secret_file_permissions(_path: &Path) {}
 
 pub fn primary_work_area_logical() -> LogicalRect {
     let mut rc = Rect::default();

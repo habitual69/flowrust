@@ -20,6 +20,7 @@ clap = { version = "4.5", features = ["derive"] }
 cpal = "0.16"
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard"] }
 raw-window-handle = "0.6"
+ring = "0.17"
 prost = "0.13"
 prost-types = "0.13"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

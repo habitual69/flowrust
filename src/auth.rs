@@ -1,12 +1,19 @@
-//! Wispr Flow authentication: load, auto-refresh, and browser device-code login for `session.json`.
+//! Authentication store: hardware-bound `session.json` encryption, auto-refresh, and device-code login.
 
+use crate::platform;
 use base64::Engine;
+use ring::{
+    aead, digest, hkdf,
+    rand::{self, SecureRandom},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+const SEALED_FORMAT_ID: &str = "flowrust-sealed-v1";
 
 pub const DEFAULT_WORKOS_CLIENT_ID: &str = "client_01JEQ2G2M8BTPMXB7GS1WJA4X5";
 const WORKOS_AUTH_URL: &str = "https://api.workos.com/user_management/authenticate";
@@ -220,18 +227,158 @@ fn extract_client_id(claims: &JwtClaims) -> Option<String> {
     None
 }
 
-pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
+#[derive(Debug, Serialize, Deserialize)]
+struct SealedEnvelope {
+    format: String,
+    backend: String,
+    salt: String,
+    nonce: String,
+    payload: String,
+}
+
+struct HkdfKeyLen(usize);
+
+impl hkdf::KeyType for HkdfKeyLen {
+    fn len(&self) -> usize {
+        self.0
+    }
+}
+
+fn derive_hw_aead_key(hw_material: &[u8], salt: &[u8]) -> Result<aead::LessSafeKey, String> {
+    let hkdf_salt = hkdf::Salt::new(hkdf::HKDF_SHA256, salt);
+    let prk = hkdf_salt.extract(hw_material);
+    let info = [SEALED_FORMAT_ID.as_bytes()];
+    let okm = prk
+        .expand(&info, HkdfKeyLen(32))
+        .map_err(|_| "HKDF key expansion failed".to_string())?;
+    let mut raw_key = [0u8; 32];
+    okm.fill(&mut raw_key)
+        .map_err(|_| "HKDF key material fill failed".to_string())?;
+    let unbound = aead::UnboundKey::new(&aead::CHACHA20_POLY1305, &raw_key)
+        .map_err(|_| "AEAD key initialization failed".to_string())?;
+    raw_key.fill(0);
+    Ok(aead::LessSafeKey::new(unbound))
+}
+
+fn seal_with_hardware_material(plaintext: &[u8], hw_material: &[u8]) -> Result<String, String> {
+    let rng = rand::SystemRandom::new();
+    let mut salt = [0u8; 16];
+    let mut nonce_bytes = [0u8; 12];
+    rng.fill(&mut salt)
+        .map_err(|_| "System RNG failed for salt".to_string())?;
+    rng.fill(&mut nonce_bytes)
+        .map_err(|_| "System RNG failed for nonce".to_string())?;
+
+    let key = derive_hw_aead_key(hw_material, &salt)?;
+    let mut in_out = plaintext.to_vec();
+    key.seal_in_place_append_tag(
+        aead::Nonce::assume_unique_for_key(nonce_bytes),
+        aead::Aad::from(SEALED_FORMAT_ID.as_bytes()),
+        &mut in_out,
+    )
+    .map_err(|_| "Failed to encrypt session payload".to_string())?;
+
+    let entropy = digest::digest(&digest::SHA256, hw_material);
+    let (wrapped, backend) = platform::protect_local_secret(&in_out, entropy.as_ref())?;
+    in_out.fill(0);
+
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let envelope = SealedEnvelope {
+        format: SEALED_FORMAT_ID.to_string(),
+        backend: backend.to_string(),
+        salt: b64.encode(salt),
+        nonce: b64.encode(nonce_bytes),
+        payload: b64.encode(wrapped),
+    };
+    serde_json::to_string_pretty(&envelope)
+        .map_err(|e| format!("Failed to serialize sealed session envelope: {e}"))
+}
+
+fn unseal_with_hardware_material(
+    raw_json: &str,
+    hw_material: &[u8],
+) -> Result<Option<Vec<u8>>, String> {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+        return Ok(None);
+    };
+    if val.get("format").and_then(|v| v.as_str()) != Some(SEALED_FORMAT_ID) {
+        return Ok(None);
+    }
+
+    let env: SealedEnvelope = serde_json::from_value(val)
+        .map_err(|e| format!("Corrupt sealed session envelope: {e}"))?;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let salt = b64
+        .decode(env.salt.trim())
+        .map_err(|_| "Invalid sealed session salt encoding".to_string())?;
+    if salt.len() != 16 {
+        return Err("Invalid sealed session salt length".to_string());
+    }
+    let nonce_vec = b64
+        .decode(env.nonce.trim())
+        .map_err(|_| "Invalid sealed session nonce encoding".to_string())?;
+    let nonce_bytes: [u8; 12] = nonce_vec
+        .try_into()
+        .map_err(|_| "Invalid sealed session nonce length".to_string())?;
+    let wrapped = b64
+        .decode(env.payload.trim())
+        .map_err(|_| "Invalid sealed session payload encoding".to_string())?;
+
+    let entropy = digest::digest(&digest::SHA256, hw_material);
+    let mut sealed_bytes =
+        platform::unprotect_local_secret(&wrapped, entropy.as_ref(), &env.backend)?;
+    let key = derive_hw_aead_key(hw_material, &salt)?;
+    let plain_len = key
+        .open_in_place(
+            aead::Nonce::assume_unique_for_key(nonce_bytes),
+            aead::Aad::from(SEALED_FORMAT_ID.as_bytes()),
+            &mut sealed_bytes,
+        )
+        .map_err(|_| {
+            "Failed to decrypt session.json (locked to another machine or user). Run `flowrust login`."
+                .to_string()
+        })?
+        .len();
+    sealed_bytes.truncate(plain_len);
+    Ok(Some(sealed_bytes))
+}
+
+fn write_raw_file_restricted(session_path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = session_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
+        }
+    }
+    fs::write(session_path, content)
+        .map_err(|e| format!("Failed to write {}: {e}", session_path.display()))?;
+    platform::restrict_secret_file_permissions(session_path);
+    Ok(())
+}
+
+fn load_session_plaintext(session_path: &Path) -> Result<(Vec<u8>, bool), String> {
     let raw = fs::read_to_string(session_path).map_err(|e| {
         format!(
             "Failed to read {}: {e}. Run `flowrust login` or copy session.json here.",
             session_path.display()
         )
     })?;
+    let hw = platform::machine_key_material();
+    match unseal_with_hardware_material(&raw, &hw)? {
+        Some(plain) => Ok((plain, false)),
+        None => Ok((raw.into_bytes(), true)),
+    }
+}
+
+pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
+    let (mut plain_bytes, was_legacy) = load_session_plaintext(session_path)?;
 
     let parsed: SessionFile =
-        serde_json::from_str(&raw).map_err(|e| format!("Invalid session.json: {e}"))?;
+        serde_json::from_slice(&plain_bytes).map_err(|e| format!("Invalid session.json: {e}"))?;
 
-    if parsed.auth_provider_id.as_deref() == Some("workos") || parsed.workos_session.is_some() {
+    let creds = if parsed.auth_provider_id.as_deref() == Some("workos")
+        || parsed.workos_session.is_some()
+    {
         if let Some(ws) = parsed.workos_session {
             let claims = decode_jwt_claims(&ws.access_token).ok();
             let expires_at = normalize_exp_secs(
@@ -247,18 +394,18 @@ pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
                 .filter(|cid| is_workos_client_id(cid))
                 .or_else(|| claims.as_ref().and_then(extract_client_id))
                 .unwrap_or_else(|| DEFAULT_WORKOS_CLIENT_ID.to_string());
-            return Ok(AuthCredentials {
+            Ok(AuthCredentials {
                 access_token: ws.access_token,
                 refresh_token: ws.refresh_token.filter(|s| !s.is_empty()),
                 user_id: ws.user_id,
                 email,
                 expires_at,
                 client_id,
-            });
+            })
+        } else {
+            Err("Unsupported session.json: empty workosSession.".to_string())
         }
-    }
-
-    if let Some(sb_val) = parsed.supabase_raw {
+    } else if let Some(sb_val) = parsed.supabase_raw {
         let sb: SupabaseSession = match sb_val {
             serde_json::Value::String(s) => serde_json::from_str(&s)
                 .map_err(|e| format!("Invalid Supabase token JSON string: {e}"))?,
@@ -266,7 +413,7 @@ pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
                 .map_err(|e| format!("Invalid Supabase token object: {e}"))?,
         };
         let claims = decode_jwt_claims(&sb.access_token).ok();
-        return Ok(AuthCredentials {
+        Ok(AuthCredentials {
             access_token: sb.access_token,
             refresh_token: sb.refresh_token.filter(|s| !s.is_empty()),
             user_id: sb.user.id,
@@ -275,21 +422,27 @@ pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
                 sb.expires_at.or_else(|| claims.as_ref().and_then(|c| c.exp)),
             ),
             client_id: DEFAULT_WORKOS_CLIENT_ID.to_string(),
-        });
-    }
+        })
+    } else {
+        Err("Unsupported session.json: no workosSession or Supabase token found.".to_string())
+    };
 
-    Err("Unsupported session.json: no workosSession or Supabase token found.".to_string())
+    if creds.is_ok() && was_legacy {
+        // Transparently upgrade legacy plaintext session.json into a hardware-sealed envelope.
+        let _ = write_session_file_bytes(session_path, &plain_bytes);
+    }
+    plain_bytes.fill(0);
+    creds
 }
 
-fn write_session_file(session_path: &Path, formatted: &str) -> Result<(), String> {
-    if let Some(parent) = session_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
-        }
-    }
-    fs::write(session_path, formatted)
-        .map_err(|e| format!("Failed to write {}: {e}", session_path.display()))
+fn write_session_file_bytes(session_path: &Path, plaintext_json: &[u8]) -> Result<(), String> {
+    let hw = platform::machine_key_material();
+    let sealed = seal_with_hardware_material(plaintext_json, &hw)?;
+    write_raw_file_restricted(session_path, &sealed)
+}
+
+fn write_session_file(session_path: &Path, formatted_plaintext: &str) -> Result<(), String> {
+    write_session_file_bytes(session_path, formatted_plaintext.as_bytes())
 }
 
 fn save_workos_session(
@@ -323,10 +476,14 @@ fn save_workos_session(
         .unwrap_or_else(|| DEFAULT_WORKOS_CLIENT_ID.to_string());
 
     let mut root: serde_json::Map<String, serde_json::Value> = if session_path.exists() {
-        fs::read_to_string(session_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        match load_session_plaintext(session_path) {
+            Ok((mut prev_bytes, _)) => {
+                let map = serde_json::from_slice(&prev_bytes).unwrap_or_default();
+                prev_bytes.fill(0);
+                map
+            }
+            Err(_) => serde_json::Map::new(),
+        }
     } else {
         serde_json::Map::new()
     };
@@ -345,9 +502,13 @@ fn save_workos_session(
         }),
     );
 
-    let formatted = serde_json::to_string_pretty(&serde_json::Value::Object(root))
+    let mut formatted = serde_json::to_string_pretty(&serde_json::Value::Object(root))
         .map_err(|e| format!("Failed to serialize session.json: {e}"))?;
-    write_session_file(session_path, &formatted)?;
+    let write_res = write_session_file(session_path, &formatted);
+    // Clear heap plaintext string bytes
+    let bytes = unsafe { formatted.as_mut_vec() };
+    bytes.fill(0);
+    write_res?;
 
     Ok(AuthCredentials {
         access_token: access_token.to_string(),
@@ -460,7 +621,7 @@ pub async fn ensure_fresh_auth(
     Ok(creds.clone())
 }
 
-/// Sync the primary session file into any existing mirror paths (best-effort).
+/// Sync the sealed primary session file into any existing mirror paths (best-effort).
 pub fn sync_mirrors(paths: &SessionPaths) {
     if paths.mirrors.is_empty() || !paths.primary.exists() {
         return;
@@ -468,7 +629,7 @@ pub fn sync_mirrors(paths: &SessionPaths) {
     if let Ok(content) = fs::read_to_string(&paths.primary) {
         for mirror in &paths.mirrors {
             if mirror.exists() {
-                let _ = write_session_file(mirror, &content);
+                let _ = write_raw_file_restricted(mirror, &content);
             }
         }
     }
@@ -518,7 +679,7 @@ pub async fn load_or_refresh_from_paths(paths: &SessionPaths) -> Result<AuthCred
             Ok(active) => {
                 if source_path != paths.primary.as_path() || !paths.primary.exists() {
                     if let Ok(raw) = fs::read_to_string(source_path) {
-                        let _ = write_session_file(&paths.primary, &raw);
+                        let _ = write_raw_file_restricted(&paths.primary, &raw);
                     }
                 }
                 sync_mirrors(paths);
@@ -694,5 +855,87 @@ mod tests {
         assert_eq!(loaded.user_id, "u-migrate");
         assert!(primary.exists(), "primary session.json should be populated");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn seals_session_with_no_plaintext_leaks_and_roundtrips() {
+        let header = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256"}"#);
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            r#"{"urn:wispr:user_external_id":"secret-user-999","email":"private@example.com","exp":1893456000,"client_id":"client_abc"}"#,
+        );
+        let fake_jwt = format!("{header}.{payload}.sig_secret");
+
+        let tmp = std::env::temp_dir().join("flowrust_sealed_roundtrip_test.json");
+        let _ = fs::remove_file(&tmp);
+
+        save_workos_session(&tmp, &fake_jwt, "rt_top_secret", None, None, None)
+            .expect("save_workos_session failed");
+
+        let raw_on_disk = fs::read_to_string(&tmp).expect("read raw file failed");
+        assert!(raw_on_disk.contains(SEALED_FORMAT_ID));
+        assert!(!raw_on_disk.contains(&fake_jwt));
+        assert!(!raw_on_disk.contains("rt_top_secret"));
+        assert!(!raw_on_disk.contains("secret-user-999"));
+        assert!(!raw_on_disk.contains("private@example.com"));
+
+        let loaded = load_auth(&tmp).expect("load_auth failed");
+        let _ = fs::remove_file(&tmp);
+        assert_eq!(loaded.access_token, fake_jwt);
+        assert_eq!(loaded.refresh_token.as_deref(), Some("rt_top_secret"));
+        assert_eq!(loaded.user_id, "secret-user-999");
+        assert_eq!(loaded.email, "private@example.com");
+    }
+
+    #[test]
+    fn rejects_decryption_with_wrong_hardware_key_or_tamper() {
+        let sealed =
+            seal_with_hardware_material(br#"{"secret":"abc"}"#, b"machine-key-one").unwrap();
+        let wrong_hw = unseal_with_hardware_material(&sealed, b"machine-key-two");
+        assert!(wrong_hw.is_err(), "wrong hardware key must fail decryption");
+
+        let mut env: serde_json::Value = serde_json::from_str(&sealed).unwrap();
+        let orig_payload = env["payload"].as_str().unwrap().to_string();
+        let tampered = format!(
+            "{}{}",
+            if orig_payload.starts_with('A') { "B" } else { "A" },
+            &orig_payload[1..]
+        );
+        env["payload"] = json!(tampered);
+        let tampered_str = serde_json::to_string(&env).unwrap();
+        let res_tampered = unseal_with_hardware_material(&tampered_str, b"machine-key-one");
+        assert!(res_tampered.is_err(), "tampered ciphertext must fail");
+    }
+
+    #[test]
+    fn auto_upgrades_legacy_plaintext_session_on_load() {
+        let header = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"alg":"RS256"}"#);
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            r#"{"urn:wispr:user_external_id":"legacy-u1","email":"legacy@example.com","exp":1893456000}"#,
+        );
+        let fake_jwt = format!("{header}.{payload}.sig");
+
+        let tmp = std::env::temp_dir().join("flowrust_legacy_upgrade_test.json");
+        let _ = fs::remove_file(&tmp);
+
+        let legacy_json = serde_json::to_string_pretty(&json!({
+            "authProviderId": "workos",
+            "workosSession": {
+                "accessToken": fake_jwt,
+                "refreshToken": "rt_legacy_secret",
+                "userId": "legacy-u1",
+                "email": "legacy@example.com"
+            }
+        }))
+        .unwrap();
+        fs::write(&tmp, legacy_json).unwrap();
+
+        let loaded = load_auth(&tmp).expect("load_auth should upgrade legacy file");
+        assert_eq!(loaded.user_id, "legacy-u1");
+
+        let upgraded_disk = fs::read_to_string(&tmp).unwrap();
+        let _ = fs::remove_file(&tmp);
+        assert!(upgraded_disk.contains(SEALED_FORMAT_ID));
+        assert!(!upgraded_disk.contains("rt_legacy_secret"));
+        assert!(!upgraded_disk.contains("legacy@example.com"));
     }
 }
