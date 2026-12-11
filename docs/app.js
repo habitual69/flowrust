@@ -56,7 +56,7 @@
   const sampleSentences = [
     ["Ship", "the", "Rust", "overlay", "build", "and", "keep", "background", "RAM", "tiny."],
     ["Start", "meeting", "notes", "with", "both", "mic", "and", "system", "audio", "enabled."],
-    ["Connect", "Claude", "or", "Gemini", "over", "stdio", "using", "wispr", "mcp."],
+    ["Connect", "Claude", "or", "Gemini", "over", "stdio", "using", "flowrust", "mcp."],
   ];
 
   let active = false;
@@ -204,15 +204,25 @@
   const primaryBtn = document.getElementById("primary-download-btn");
   const winPane = document.getElementById("pane-windows");
   const ubuntuPane = document.getElementById("pane-ubuntu");
+  const macPane = document.getElementById("pane-macos");
 
-  if (ua.includes("linux")) {
+  if (ua.includes("mac os") || ua.includes("macintosh")) {
+    macPane?.classList.add("is-highlighted");
+    if (primaryBtn) {
+      primaryBtn.textContent = "Download for macOS";
+      primaryBtn.href = "#pane-macos";
+    }
+    if (noteEl) {
+      noteEl.textContent = "Detected macOS — Universal, Apple Silicon (aarch64), and Intel builds available.";
+    }
+  } else if (ua.includes("linux")) {
     ubuntuPane?.classList.add("is-highlighted");
     if (primaryBtn) {
       primaryBtn.textContent = "Download Ubuntu .deb";
       primaryBtn.href = "#pane-ubuntu";
     }
     if (noteEl) {
-      noteEl.textContent = "Detected Linux — jump straight to the Ubuntu .deb package instructions below.";
+      noteEl.textContent = "Detected Linux — jump straight to the Ubuntu .deb or portable .tar.gz below.";
     }
   } else if (ua.includes("win")) {
     winPane?.classList.add("is-highlighted");
@@ -221,7 +231,7 @@
       primaryBtn.href = "#pane-windows";
     }
     if (noteEl) {
-      noteEl.textContent = "Detected Windows — single wispr.exe binary with system tray and automatic startup.";
+      noteEl.textContent = "Detected Windows — single flowrust.exe binary with system tray and automatic startup.";
     }
   }
 })();

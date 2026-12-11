@@ -34,7 +34,7 @@ fn resolve_llm_credentials(cfg: &AppConfig) -> Result<(Provider, String, String,
         .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok().filter(|s| !s.is_empty()))
         .or_else(|| std::env::var("GEMINI_API_KEY").ok().filter(|s| !s.is_empty()))
         .ok_or_else(|| {
-            "No LLM API key configured. Set `llm.api_key` in config.json or OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY (or connect Claude/Gemini via `wispr mcp`).".to_string()
+            "No LLM API key configured. Set `llm.api_key` in config.json or OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY (or connect Claude/Gemini via `flowrust mcp`).".to_string()
         })?;
 
     let provider = match explicit_provider.as_deref() {

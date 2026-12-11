@@ -1052,6 +1052,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "flowrust"
+version = "0.2.1"
+dependencies = [
+ "base64 0.22.1",
+ "clap",
+ "cpal",
+ "eframe",
+ "prost",
+ "prost-types",
+ "raw-window-handle",
+ "rdev",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+ "uuid",
+ "winresource",
+]
+
+[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4565,28 +4587,6 @@ checksum = "e287ced0f21cd11f4035fe946fd3af145f068d1acb708afd248100f89ec7432d"
 dependencies = [
  "toml",
  "version_check",
-]
-
-[[package]]
-name = "wispr-cli"
-version = "0.2.0"
-dependencies = [
- "base64 0.22.1",
- "clap",
- "cpal",
- "eframe",
- "prost",
- "prost-types",
- "raw-window-handle",
- "rdev",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
- "tonic",
- "uuid",
- "winresource",
 ]
 
 [[package]]

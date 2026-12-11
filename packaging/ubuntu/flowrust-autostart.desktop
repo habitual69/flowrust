@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FlowRust
+Comment=Auto-start FlowRust dictation overlay & meeting notetaker on login
+Exec=/usr/bin/flowrust
+Icon=flowrust
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

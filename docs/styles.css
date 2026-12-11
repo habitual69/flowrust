@@ -630,8 +630,8 @@ code {
 
 .download-split {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
 }
 
 .platform-pane {
@@ -862,7 +862,7 @@ code {
   color: var(--ink);
 }
 
-@media (max-width: 860px) {
+@media (max-width: 980px) {
   .hero-grid,
   .architecture-grid,
   .download-split,

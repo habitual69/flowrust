@@ -105,23 +105,29 @@ fn autostart_file_path() -> Option<PathBuf> {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(home).join(".config"));
-        Some(cfg_home.join("autostart").join("wispr-flow.desktop"))
+        Some(cfg_home.join("autostart").join("flowrust.desktop"))
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn legacy_autostart_file_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").filter(|s| !s.is_empty())?;
+fn legacy_autostart_paths() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").filter(|s| !s.is_empty()) else {
+        return Vec::new();
+    };
     let cfg_home = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(home).join(".config"));
-    Some(cfg_home.join("autostart").join("wispr-cli.desktop"))
+    vec![
+        cfg_home.join("autostart").join("wispr-cli.desktop"),
+        cfg_home.join("autostart").join("wispr-flow.desktop"),
+    ]
 }
 
 #[cfg(not(target_os = "macos"))]
 fn system_autostart_exists() -> bool {
-    PathBuf::from("/etc/xdg/autostart/wispr-flow.desktop").exists()
+    PathBuf::from("/etc/xdg/autostart/flowrust.desktop").exists()
+        || PathBuf::from("/etc/xdg/autostart/wispr-flow.desktop").exists()
 }
 
 pub fn is_autostart_enabled() -> bool {
@@ -146,7 +152,7 @@ pub fn is_autostart_enabled() -> bool {
                 .any(|l| l.trim().eq_ignore_ascii_case("X-GNOME-Autostart-enabled=false"));
             return !hidden && !disabled;
         }
-        legacy_autostart_file_path().is_some_and(|p| p.exists()) || system_autostart_exists()
+        legacy_autostart_paths().iter().any(|p| p.exists()) || system_autostart_exists()
     }
 }
 
@@ -154,7 +160,7 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     let path = autostart_file_path()
         .ok_or_else(|| "HOME directory is not set.".to_string())?;
     #[cfg(not(target_os = "macos"))]
-    if let Some(legacy) = legacy_autostart_file_path() {
+    for legacy in legacy_autostart_paths() {
         let _ = fs::remove_file(legacy);
     }
     if !enabled {
@@ -164,7 +170,7 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("Failed creating {}: {e}", parent.display()))?;
             }
-            let disabled_desktop = "[Desktop Entry]\nType=Application\nName=Wispr Flow\nHidden=true\nX-GNOME-Autostart-enabled=false\n";
+            let disabled_desktop = "[Desktop Entry]\nType=Application\nName=FlowRust\nHidden=true\nX-GNOME-Autostart-enabled=false\n";
             return fs::write(&path, disabled_desktop)
                 .map_err(|e| format!("Failed writing {}: {e}", path.display()));
         }
@@ -180,7 +186,7 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
     #[cfg(target_os = "macos")]
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>com.wisprflow.cli</string>\n  <key>ProgramArguments</key><array><string>{}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key><string>dev.flowrust.client</string>\n  <key>ProgramArguments</key><array><string>{}</string></array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n",
         exe.display()
     );
     #[cfg(not(target_os = "macos"))]
@@ -192,7 +198,7 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
             exe_str
         };
         format!(
-            "[Desktop Entry]\nType=Application\nName=Wispr Flow\nComment=Floating voice dictation overlay & meeting notetaker\nExec={exec_val}\nIcon=wispr-flow\nTerminal=false\nStartupNotify=false\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=2\n"
+            "[Desktop Entry]\nType=Application\nName=FlowRust\nComment=Unofficial lightweight Rust dictation overlay & meeting notetaker\nExec={exec_val}\nIcon=flowrust\nTerminal=false\nStartupNotify=false\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=2\n"
         )
     };
     fs::write(&path, content).map_err(|e| format!("Failed writing {}: {e}", path.display()))

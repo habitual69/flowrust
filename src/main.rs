@@ -29,8 +29,8 @@ const MAX_LIVE_PREVIEW_CHARS: usize = 68;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "wispr",
-    about = "Wispr Flow floating micro-pill overlay & fast streaming voice-to-text CLI"
+    name = "flowrust",
+    about = "FlowRust — unofficial lightweight Rust overlay & streaming dictation CLI (requires an active account)"
 )]
 struct Args {
     #[command(subcommand)]

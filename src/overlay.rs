@@ -173,8 +173,8 @@ pub fn run_overlay(
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Wispr Flow")
-            .with_app_id("wispr_flow_overlay")
+            .with_title("FlowRust")
+            .with_app_id("flowrust_overlay")
             .with_icon(icon)
             .with_inner_size([win_w, win_h])
             .with_position(start_pos)
@@ -1305,7 +1305,7 @@ impl WisprOverlayApp {
         ui.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(14.0)), |ui| {
             ui.vertical_centered(|ui| {
                 ui.label(
-                    egui::RichText::new("Wispr Flow")
+                    egui::RichText::new("FlowRust")
                         .size(15.0)
                         .strong()
                         .color(Color32::from_rgb(245, 245, 248)),
@@ -1327,8 +1327,8 @@ impl WisprOverlayApp {
                     );
                 } else {
                     ui.label(
-                        egui::RichText::new("Sign in to run the floating mic overlay")
-                            .size(12.0)
+                        egui::RichText::new("Requires an active Wispr Flow account")
+                            .size(11.5)
                             .color(Color32::from_rgb(178, 178, 188)),
                     );
                 }

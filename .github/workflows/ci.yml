@@ -34,3 +34,13 @@ jobs:
         run: cargo test --release
       - name: Build release binary
         run: cargo build --release
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run unit tests
+        run: cargo test --release
+      - name: Build release binary
+        run: cargo build --release

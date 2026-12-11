@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=FlowRust
+GenericName=Voice Dictation & Meeting Notes
+Comment=Unofficial lightweight Rust dictation overlay, meeting notetaker & MCP server
+Exec=/usr/bin/flowrust
+Icon=flowrust
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Utility;Office;
+Keywords=dictation;voice;speech;transcript;notes;whisper;rust;
+StartupWMClass=flowrust_overlay

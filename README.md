@@ -1,11 +1,11 @@
-# Unofficial Rust Client for Wispr Flow
+# FlowRust — Unofficial Rust Client for Wispr Flow
 
 > **Disclaimer & Subscription Requirement:** This is an **unofficial, independent open-source project** created originally for personal use on low-spec hardware and shared under the [MIT License](LICENSE) so others can use or contribute to it. It is **not affiliated with, endorsed by, or sponsored by Wispr AI, Inc.** Using this client **requires your own valid Wispr Flow account and active Wispr Flow subscription**; nothing here bypasses authentication or provides free service access.
 
 A lightweight, cross-platform native Rust client built to work with Wispr Flow—combining a floating VSync micro-pill overlay, real-time word-by-word streaming dictation, bot-free dual-channel meeting note-taking, and a headless Model Context Protocol (`mcp`) server in a single binary.
 
-- **Project Website (Light & Dark Mode):** [habitual69.github.io/wispr-project](https://habitual69.github.io/wispr-project/) (source in [`docs/`](docs/index.html))
-- **Downloads:** Automated Windows (`.exe`) and Ubuntu (`.deb`) builds are produced via [GitHub Actions](https://github.com/habitual69/wispr-project/actions) and tag-triggered [GitHub Releases](https://github.com/habitual69/wispr-project/releases).
+- **Project Website (Light & Dark Mode):** [habitual69.github.io/flowrust](https://habitual69.github.io/flowrust/) (source in [`docs/`](docs/index.html))
+- **Downloads:** Automated Windows (`flowrust.exe` / `.zip`), Ubuntu (`.deb` / Linux `.tar.gz`), and macOS (`.tar.gz` Universal / Apple Silicon / Intel) builds are produced via [GitHub Actions](https://github.com/habitual69/flowrust/actions) and [GitHub Releases](https://github.com/habitual69/flowrust/releases).
 
 ---
 
@@ -21,7 +21,7 @@ I rebuilt this application from scratch in **Rust** with one clear goal: **keep 
 | **Zero Idle Polling Waste** | When idle, the overlay rests without spinning animation timers; animations lock to display VSync only while active. |
 | **Streaming VAD Audio Pipeline (`cpal`)** | Resamples 16 kHz mono PCM on the fly in tiny 50 ms frames; meeting recordings stream VAD segments directly to Markdown & JSONL rather than buffering full-hour audio in RAM. |
 | **Pre-Warmed gRPC (`tonic` HTTP/2)** | Direct `TranscribeStream` gRPC channel reuse + overlapped 350–800 ms preview chunks for near-instant live word display, with automatic HTTP fallback. |
-| **Zero-RAM Headless MCP (`wispr mcp`)** | Exposes meeting notes, bookmarks, transcripts, and calendar context to Claude / Gemini / IDEs only when invoked over stdio. |
+| **Zero-RAM Headless MCP (`flowrust mcp`)** | Exposes meeting notes, bookmarks, transcripts, and calendar context to Claude / Gemini / IDEs only when invoked over stdio. |
 
 ---
 
@@ -34,7 +34,7 @@ I rebuilt this application from scratch in **Rust** with one clear goal: **keep 
   - Per-word arrival fade & shimmer tint, rolling teleprompter dim, live timer badge, and one-click `✕` cancel.
   - Animated post-dictation confirmation toast (`Pasted N words` / `Copied N words` / `Cancelled`) with click-to-recopy.
 - **15-bar audio-reactive spectrum waveform** (`AudioMeter`) and idle auto-hide dash pill with drag-and-drop position persistence.
-- **Native Login Auto-Start**: Registers desktop login startup automatically on first launch (`HKCU\...\Run` on Windows, XDG `~/.config/autostart/wispr-flow.desktop` or `/etc/xdg/autostart/wispr-flow.desktop` on Linux, `LaunchAgents` plist on macOS) with tray/CLI opt-out.
+- **Native Login Auto-Start**: Registers desktop login startup automatically on first launch (`HKCU\...\Run` on Windows, XDG `~/.config/autostart/flowrust.desktop` or `/etc/xdg/autostart/flowrust.desktop` on Linux, `LaunchAgents` plist on macOS) with tray/CLI opt-out.
 
 ### 2. True Push-to-Talk & Global Hotkeys
 - **Push-to-Talk Dictation (`Ctrl + Shift + Space`, configurable)**: Hold to listen, release to finalize formatting and auto-paste into your focused app without stealing focus.
@@ -47,20 +47,20 @@ I rebuilt this application from scratch in **Rust** with one clear goal: **keep 
 - Optional on-demand LLM summarization & Q&A (`wispr meeting summarize latest`, `wispr meeting ask "..."`) using your own OpenAI-compatible, Anthropic, or Gemini key.
 
 ### 4. Personal Dictionary, Snippets & MCP Server
-- Custom vocabulary boosts (`StaticVocabulary`) and local auto-expansions/snippets (`wispr dict add`, `wispr dict replace`, `wispr dict snippet`).
-- Capped local dictation history (`history.jsonl`) accessible from the tray menu or `wispr history`.
-- Built-in **stdio MCP server** (`wispr mcp`) for AI coding assistants and desktop agents.
+- Custom vocabulary boosts (`StaticVocabulary`) and local auto-expansions/snippets (`flowrust dict add`, `flowrust dict replace`, `flowrust dict snippet`).
+- Capped local dictation history (`history.jsonl`) accessible from the tray menu or `flowrust history`.
+- Built-in **stdio MCP server** (`flowrust mcp`) for AI coding assistants and desktop agents.
 
 ---
 
 ## Project Structure
 
 ```text
-wispr-project/
+flowrust/
 ├── .github/workflows/
-│   ├── ci.yml                              # Windows + Ubuntu CI test & build checks
+│   ├── ci.yml                              # Windows + Ubuntu + macOS CI test & build checks
 │   ├── build-ubuntu-deb.yml                # Automated Ubuntu .deb artifact builder
-│   └── release.yml                         # Tag-triggered Windows .exe & Ubuntu .deb releases
+│   └── release.yml                         # Windows, Linux .deb/.tar.gz & macOS multi-arch releases
 ├── assets/
 │   ├── icon_64.rgba                        # Embedded 64x64 overlay window icon
 │   ├── wispr.ico                           # Multi-resolution Windows PE executable icon
@@ -71,9 +71,9 @@ wispr-project/
 │   ├── app.js                              # Live pill simulation, workflow tabs & OS detection
 │   └── wispr-flow.svg                      # Website favicon & header emblem
 ├── packaging/ubuntu/
-│   ├── build-deb.sh                        # Builds dist/wispr-flow_<version>_<arch>.deb
-│   ├── wispr-flow.desktop                  # Desktop application launcher entry
-│   └── wispr-flow-autostart.desktop        # /etc/xdg/autostart login entry
+│   ├── build-deb.sh                        # Builds dist/flowrust_<version>_<arch>.deb
+│   ├── flowrust.desktop                    # Desktop application launcher entry
+│   └── flowrust-autostart.desktop          # /etc/xdg/autostart login entry
 ├── src/
 │   ├── main.rs                             # CLI entry point, single-instance guard & subcommands
 │   ├── overlay.rs                          # egui/eframe floating pill, live word bubble & toasts
@@ -107,7 +107,7 @@ Prerequisites: [Rust toolchain](https://rustup.rs/) + Visual Studio C++ Build To
 ```powershell
 cargo test --release
 cargo build --release
-.\target\release\wispr.exe
+.\target\release\flowrust.exe
 ```
 
 On first launch:
@@ -133,15 +133,15 @@ Build and install the `.deb` package:
 ```bash
 chmod +x packaging/ubuntu/build-deb.sh
 ./packaging/ubuntu/build-deb.sh
-sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb
+sudo apt install -y ./dist/flowrust_0.2.1_amd64.deb
 ```
 
 - Pass `WISPR_UNIX_HOTKEY=1 ./packaging/ubuntu/build-deb.sh` to enable X11 global keyboard hook support (`unix-global-hotkey` feature).
-- On **Wayland** compositors (GNOME, KDE, Sway, Hyprland), bind desktop keyboard shortcuts directly to `wispr ctl`:
-  - `wispr ctl toggle` (or `push-start` / `push-stop`)
-  - `wispr ctl meeting-toggle`
-  - `wispr ctl bookmark`
-- Installing the `.deb` places `/etc/xdg/autostart/wispr-flow.desktop` so Wispr launches automatically after desktop login (`wispr autostart off` disables it cleanly per-user without `sudo`).
+- On **Wayland** compositors (GNOME, KDE, Sway, Hyprland), bind desktop keyboard shortcuts directly to `flowrust ctl`:
+  - `flowrust ctl toggle` (or `push-start` / `push-stop`)
+  - `flowrust ctl meeting-toggle`
+  - `flowrust ctl bookmark`
+- Installing the `.deb` places `/etc/xdg/autostart/flowrust.desktop` so FlowRust launches automatically after desktop login (`flowrust autostart off` disables it cleanly per-user without `sudo`).
 
 ---
 
@@ -150,58 +150,58 @@ sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb
 Every workflow runs from the same single binary:
 
 ```bash
-wispr                                  # Launch floating overlay (default)
-wispr login [--no-browser]             # Sign in via browser device-code flow
-wispr refresh | token                  # Refresh or inspect current session status
-wispr autostart [on|off|status]        # Manage desktop login auto-start
-wispr dictate [--raw] [--http]         # Record & transcribe in terminal
-wispr --file audio.wav                 # Transcribe an existing 16 kHz mono PCM WAV file
+flowrust                               # Launch floating overlay (default)
+flowrust login [--no-browser]          # Sign in via browser device-code flow
+flowrust refresh | token               # Refresh or inspect current session status
+flowrust autostart [on|off|status]     # Manage desktop login auto-start
+flowrust dictate [--raw] [--http]      # Record & transcribe in terminal
+flowrust --file audio.wav              # Transcribe an existing 16 kHz mono PCM WAV file
 
 # Meeting Notetaker
-wispr meeting start [--title "Sync"] [--overlay] [--no-loopback]
-wispr meeting stop | status
-wispr meeting list [--limit 20] [--query "roadmap"]
-wispr meeting show <id|latest> [--tail 50]
-wispr meeting search "action items"
-wispr meeting note <id|latest> "Follow up on API quota"
-wispr meeting bookmark <id|latest> [--note "Decision"]
-wispr meeting rename-speaker <id|latest> "Them" "Alex"
-wispr meeting export <id|latest> --format srt|vtt|md
-wispr meeting summarize <id|latest>
-wispr meeting ask <id|latest> "What were the action items?"
+flowrust meeting start [--title "Sync"] [--overlay] [--no-loopback]
+flowrust meeting stop | status
+flowrust meeting list [--limit 20] [--query "roadmap"]
+flowrust meeting show <id|latest> [--tail 50]
+flowrust meeting search "action items"
+flowrust meeting note <id|latest> "Follow up on API quota"
+flowrust meeting bookmark <id|latest> [--note "Decision"]
+flowrust meeting rename-speaker <id|latest> "Them" "Alex"
+flowrust meeting export <id|latest> --format srt|vtt|md
+flowrust meeting summarize <id|latest>
+flowrust meeting ask <id|latest> "What were the action items?"
 
 # Dictionary, History, Calendar & Config
-wispr dict add "Kubernetes" [--star]
-wispr dict replace "kube ctl" "kubectl"
-wispr dict snippet "booking link" "https://cal.com/example"
-wispr dict list
-wispr config --meetings-dir ~/Notes/Meetings --add-ics <url_or_path>
-wispr config --dictation-hotkey "Ctrl+Shift+Space" --autostart true
-wispr calendar [--hours 24]
-wispr history [--limit 20] [--search "query"]
-wispr audio                            # List mic & loopback devices
-wispr ctl <toggle|push-start|push-stop|meeting-toggle|bookmark|status>
-wispr mcp                              # Start stdio MCP server
+flowrust dict add "Kubernetes" [--star]
+flowrust dict replace "kube ctl" "kubectl"
+flowrust dict snippet "booking link" "https://cal.com/example"
+flowrust dict list
+flowrust config --meetings-dir ~/Notes/Meetings --add-ics <url_or_path>
+flowrust config --dictation-hotkey "Ctrl+Shift+Space" --autostart true
+flowrust calendar [--hours 24]
+flowrust history [--limit 20] [--search "query"]
+flowrust audio                         # List mic & loopback devices
+flowrust ctl <toggle|push-start|push-stop|meeting-toggle|bookmark|status>
+flowrust mcp                           # Start stdio MCP server
 ```
 
 ---
 
 ## MCP Integration (Claude Desktop / Claude Code / Gemini CLI)
 
-Register `wispr mcp` in your agent's MCP configuration:
+Register `flowrust mcp` in your agent's MCP configuration:
 
 ```json
 {
   "mcpServers": {
-    "wispr": {
-      "command": "/usr/bin/wispr",
+    "flowrust": {
+      "command": "/usr/bin/flowrust",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-On Windows, point `"command"` to your compiled `wispr.exe` path (for example `"C:\\tools\\wispr\\wispr.exe"`). Exposed MCP tools include `list_meetings`, `get_meeting`, `search_meetings`, `get_active_meeting`, `add_meeting_note`, `bookmark_meeting`, `rename_speaker`, `list_history`, `get_calendar_events`, and `get_config`.
+On Windows, point `"command"` to your compiled `flowrust.exe` path (for example `"C:\\tools\\flowrust\\flowrust.exe"`). Exposed MCP tools include `list_meetings`, `get_meeting`, `search_meetings`, `get_active_meeting`, `add_meeting_note`, `bookmark_meeting`, `rename_speaker`, `list_history`, `get_calendar_events`, and `get_config`.
 
 ---
 

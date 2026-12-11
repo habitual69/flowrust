@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Unofficial Rust Client for Wispr Flow — Lightweight Dictation &amp; Meeting Notes</title>
+  <title>FlowRust — Unofficial Rust Client for Wispr Flow</title>
   <meta name="description" content="Independent, unofficial open-source Rust desktop overlay and CLI built for Wispr Flow. Requires your own active Wispr Flow account and subscription." />
   <link rel="icon" type="image/svg+xml" href="wispr-flow.svg" />
   <script>
@@ -25,9 +25,9 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="#top" aria-label="Unofficial Rust Client for Wispr Flow home">
+      <a class="brand" href="#top" aria-label="FlowRust home">
         <img src="wispr-flow.svg" alt="" width="28" height="28" />
-        <span>Rust Client for Wispr Flow</span>
+        <span>FlowRust</span>
       </a>
       <nav class="nav" aria-label="Primary navigation">
         <a href="#why">Why Rust</a>
@@ -44,7 +44,7 @@
           </svg>
           <span id="theme-label">Dark</span>
         </button>
-        <a class="nav-repo" href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-repo" href="https://github.com/habitual69/flowrust" target="_blank" rel="noopener">GitHub</a>
       </nav>
     </div>
   </header>
@@ -61,12 +61,12 @@
             <a id="primary-download-btn" class="btn btn-primary" href="#download">
               Download or Build
             </a>
-            <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">
+            <a class="btn btn-secondary" href="https://github.com/habitual69/flowrust" target="_blank" rel="noopener">
               View Source on GitHub
             </a>
           </div>
           <p class="platform-note" id="detected-platform-note">
-            Single native Rust binary for Windows (<code>wispr.exe</code>), Ubuntu Linux (<code>.deb</code>), and macOS.
+            Single native Rust binary for Windows (<code>flowrust.exe</code>), Ubuntu Linux (<code>flowrust .deb</code>), and macOS.
           </p>
           <p class="req-callout">
             <strong>Requires a valid Wispr Flow subscription:</strong> this independent open-source client does not include hosted speech-to-text credits or bypass account limits.
@@ -150,7 +150,7 @@
                 <strong>Bounded meeting note streaming</strong> — Dual-channel mic and system loopback audio runs through voice activity detection (<code>VAD</code>) and flushes segments directly to Markdown and JSONL on disk without holding hours of PCM audio in RAM.
               </li>
               <li>
-                <strong>On-demand MCP server</strong> — Running <code>wispr mcp</code> speaks JSON-RPC over stdio only when an AI assistant connects, consuming zero background memory when closed.
+                <strong>On-demand MCP server</strong> — Running <code>flowrust mcp</code> speaks JSON-RPC over stdio only when an AI assistant connects, consuming zero background memory when closed.
               </li>
             </ul>
           </div>
@@ -172,7 +172,7 @@
               </div>
               <div>
                 <dt>Push-to-Talk Polling</dt>
-                <dd>Win32 key state + Unix IPC socket (<code>wispr ctl</code>)</dd>
+                <dd>Win32 key state + Unix IPC socket (<code>flowrust ctl</code>)</dd>
               </div>
               <div>
                 <dt>Startup Integration</dt>
@@ -197,26 +197,26 @@
           <article class="platform-pane" id="pane-windows">
             <div class="pane-head">
               <h3>Windows (x64)</h3>
-              <span class="pane-tag">wispr.exe</span>
+              <span class="pane-tag">flowrust.exe</span>
             </div>
             <p>
               Starts silently in your system tray with no console window, automatically enables Windows login startup, remembers pill position, and binds global <code>Ctrl + Shift + Space</code> push-to-talk.
             </p>
             <div class="pane-actions">
-              <a class="btn btn-primary" href="https://github.com/habitual69/wispr-project/releases" target="_blank" rel="noopener">
-                GitHub Releases
+              <a class="btn btn-primary" href="https://github.com/habitual69/flowrust/releases/latest" target="_blank" rel="noopener">
+                Download Latest (.exe / .zip)
               </a>
-              <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project/actions/workflows/ci.yml" target="_blank" rel="noopener">
-                CI Windows Build
+              <a class="btn btn-secondary" href="https://github.com/habitual69/flowrust/actions/workflows/release.yml" target="_blank" rel="noopener">
+                Release Workflow
               </a>
             </div>
             <div class="code-box">
               <div class="code-head">
                 <span>Build from source (PowerShell)</span>
-                <button type="button" class="copy-btn" data-copy="cargo build --release&#10;.\target\release\wispr.exe">Copy</button>
+                <button type="button" class="copy-btn" data-copy="cargo build --release&#10;.\target\release\flowrust.exe">Copy</button>
               </div>
               <pre><code>cargo build --release
-.\target\release\wispr.exe</code></pre>
+.\target\release\flowrust.exe</code></pre>
             </div>
           </article>
 
@@ -226,26 +226,53 @@
               <span class="pane-tag">.deb package</span>
             </div>
             <p>
-              Includes <code>/usr/bin/wispr</code>, application desktop launcher, scalable vector icon, <code>wispr ctl</code> Wayland IPC support, and <code>/etc/xdg/autostart/wispr-flow.desktop</code> for automatic login startup.
+              Includes <code>/usr/bin/flowrust</code>, application desktop launcher, scalable vector icon, <code>flowrust ctl</code> Wayland IPC support, and <code>/etc/xdg/autostart/flowrust.desktop</code> for automatic login startup.
             </p>
             <div class="pane-actions">
-              <a class="btn btn-primary" href="https://github.com/habitual69/wispr-project/actions/workflows/build-ubuntu-deb.yml" target="_blank" rel="noopener">
-                Download .deb Artifact
+              <a class="btn btn-primary" href="https://github.com/habitual69/flowrust/releases/latest" target="_blank" rel="noopener">
+                Download .deb / .tar.gz
               </a>
-              <a class="btn btn-secondary" href="https://github.com/habitual69/wispr-project/blob/main/packaging/ubuntu/build-deb.sh" target="_blank" rel="noopener">
-                View .deb Script
+              <a class="btn btn-secondary" href="https://github.com/habitual69/flowrust/actions/workflows/build-ubuntu-deb.yml" target="_blank" rel="noopener">
+                Ubuntu CI Build
               </a>
             </div>
             <div class="code-box">
               <div class="code-head">
                 <span>Build &amp; install .deb on Ubuntu 22.04 / 24.04</span>
-                <button type="button" class="copy-btn" data-copy="sudo apt update &amp;&amp; sudo apt install -y build-essential pkg-config dpkg-dev libasound2-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev&#10;./packaging/ubuntu/build-deb.sh&#10;sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb">Copy</button>
+                <button type="button" class="copy-btn" data-copy="sudo apt update &amp;&amp; sudo apt install -y build-essential pkg-config dpkg-dev libasound2-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev&#10;./packaging/ubuntu/build-deb.sh&#10;sudo apt install -y ./dist/flowrust_0.2.1_amd64.deb">Copy</button>
               </div>
               <pre><code>sudo apt update &amp;&amp; sudo apt install -y build-essential pkg-config dpkg-dev \
   libasound2-dev libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxkbcommon-dev \
   libwayland-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev
 ./packaging/ubuntu/build-deb.sh
-sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb</code></pre>
+sudo apt install -y ./dist/flowrust_0.2.1_amd64.deb</code></pre>
+            </div>
+          </article>
+
+          <article class="platform-pane" id="pane-macos">
+            <div class="pane-head">
+              <h3>macOS (Apple Silicon &amp; Intel)</h3>
+              <span class="pane-tag">universal .tar.gz</span>
+            </div>
+            <p>
+              Native macOS binary (Apple Silicon, Intel, and Universal), using CoreAudio via <code>cpal</code>, <code>LaunchAgents</code> login auto-start, and <code>flowrust ctl</code> / optional X11-style hotkey hooks.
+            </p>
+            <div class="pane-actions">
+              <a class="btn btn-primary" href="https://github.com/habitual69/flowrust/releases/latest" target="_blank" rel="noopener">
+                Download macOS Tarball
+              </a>
+              <a class="btn btn-secondary" href="https://github.com/habitual69/flowrust/actions/workflows/release.yml" target="_blank" rel="noopener">
+                Release Builds
+              </a>
+            </div>
+            <div class="code-box">
+              <div class="code-head">
+                <span>Install from tarball or build with Cargo</span>
+                <button type="button" class="copy-btn" data-copy="tar -xzf flowrust-macos-universal.tar.gz&#10;xattr -dr com.apple.quarantine ./flowrust&#10;./flowrust">Copy</button>
+              </div>
+              <pre><code>tar -xzf flowrust-macos-universal.tar.gz
+xattr -dr com.apple.quarantine ./flowrust
+./flowrust</code></pre>
             </div>
           </article>
         </div>
@@ -282,12 +309,12 @@ sudo apt install -y ./dist/wispr-flow_0.2.0_amd64.deb</code></pre>
               <div class="code-box">
                 <div class="code-head">
                   <span>Custom dictionary, snippets &amp; hotkeys</span>
-                  <button type="button" class="copy-btn" data-copy="wispr dict add &quot;Kubernetes&quot; --star&#10;wispr dict replace &quot;kube ctl&quot; &quot;kubectl&quot;&#10;wispr config --dictation-hotkey &quot;Ctrl+Shift+Space&quot;&#10;wispr autostart on">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="flowrust dict add &quot;Kubernetes&quot; --star&#10;flowrust dict replace &quot;kube ctl&quot; &quot;kubectl&quot;&#10;flowrust config --dictation-hotkey &quot;Ctrl+Shift+Space&quot;&#10;flowrust autostart on">Copy</button>
                 </div>
-                <pre><code>wispr dict add "Kubernetes" --star
-wispr dict replace "kube ctl" "kubectl"
-wispr config --dictation-hotkey "Ctrl+Shift+Space"
-wispr autostart on</code></pre>
+                <pre><code>flowrust dict add "Kubernetes" --star
+flowrust dict replace "kube ctl" "kubectl"
+flowrust config --dictation-hotkey "Ctrl+Shift+Space"
+flowrust autostart on</code></pre>
               </div>
             </div>
           </div>
@@ -306,12 +333,12 @@ wispr autostart on</code></pre>
               <div class="code-box">
                 <div class="code-head">
                   <span>Meeting notes CLI</span>
-                  <button type="button" class="copy-btn" data-copy="wispr meeting start --title &quot;Sprint Review&quot;&#10;wispr meeting bookmark latest --note &quot;Decision&quot;&#10;wispr meeting rename-speaker latest &quot;Them&quot; &quot;Alex&quot;&#10;wispr meeting summarize latest">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="flowrust meeting start --title &quot;Sprint Review&quot;&#10;flowrust meeting bookmark latest --note &quot;Decision&quot;&#10;flowrust meeting rename-speaker latest &quot;Them&quot; &quot;Alex&quot;&#10;flowrust meeting summarize latest">Copy</button>
                 </div>
-                <pre><code>wispr meeting start --title "Sprint Review"
-wispr meeting bookmark latest --note "Decision"
-wispr meeting rename-speaker latest "Them" "Alex"
-wispr meeting summarize latest</code></pre>
+                <pre><code>flowrust meeting start --title "Sprint Review"
+flowrust meeting bookmark latest --note "Decision"
+flowrust meeting rename-speaker latest "Them" "Alex"
+flowrust meeting summarize latest</code></pre>
               </div>
             </div>
           </div>
@@ -321,21 +348,21 @@ wispr meeting summarize latest</code></pre>
               <div>
                 <h3>Connect Claude, Gemini, or your IDE</h3>
                 <p>
-                  Point any Model Context Protocol client at <code>wispr mcp</code> to search transcripts, read latest meeting notes, add bookmarks, inspect history, or pull <code>.ics</code> calendar context over stdio.
+                  Point any Model Context Protocol client at <code>flowrust mcp</code> to search transcripts, read latest meeting notes, add bookmarks, inspect history, or pull <code>.ics</code> calendar context over stdio.
                 </p>
                 <p>
-                  On Wayland desktops where OS-wide keyboard sniffing is restricted, bind desktop shortcuts directly to <code>wispr ctl toggle</code> or <code>wispr ctl meeting-toggle</code>.
+                  On Wayland desktops where OS-wide keyboard sniffing is restricted, bind desktop shortcuts directly to <code>flowrust ctl toggle</code> or <code>flowrust ctl meeting-toggle</code>.
                 </p>
               </div>
               <div class="code-box">
                 <div class="code-head">
                   <span>MCP server config JSON</span>
-                  <button type="button" class="copy-btn" data-copy="{&#10;  &quot;mcpServers&quot;: {&#10;    &quot;wispr&quot;: {&#10;      &quot;command&quot;: &quot;/usr/bin/wispr&quot;,&#10;      &quot;args&quot;: [&quot;mcp&quot;]&#10;    }&#10;  }&#10;}">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="{&#10;  &quot;mcpServers&quot;: {&#10;    &quot;flowrust&quot;: {&#10;      &quot;command&quot;: &quot;/usr/bin/flowrust&quot;,&#10;      &quot;args&quot;: [&quot;mcp&quot;]&#10;    }&#10;  }&#10;}">Copy</button>
                 </div>
                 <pre><code>{
   "mcpServers": {
-    "wispr": {
-      "command": "/usr/bin/wispr",
+    "flowrust": {
+      "command": "/usr/bin/flowrust",
       "args": ["mcp"]
     }
   }
@@ -374,7 +401,7 @@ wispr meeting summarize latest</code></pre>
           <div class="notice-box">
             <h3>MIT License &amp; "AS-IS" disclaimer</h3>
             <p>
-              Source code is released under the <a class="inline-link" href="https://github.com/habitual69/wispr-project/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a> and provided strictly <strong>"AS IS"</strong> without warranty of any kind. Contributors are free to inspect, modify, and submit improvements.
+              Source code is released under the <a class="inline-link" href="https://github.com/habitual69/flowrust/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a> and provided strictly <strong>"AS IS"</strong> without warranty of any kind. Contributors are free to inspect, modify, and submit improvements.
             </p>
           </div>
 
@@ -396,10 +423,10 @@ wispr meeting summarize latest</code></pre>
         <span class="footer-note">MIT Licensed &middot; Requires your own active Wispr Flow account &middot; Credentials (<code>session.json</code>) stay local.</span>
       </div>
       <div class="footer-links">
-        <a href="https://github.com/habitual69/wispr-project" target="_blank" rel="noopener">Repository</a>
-        <a href="https://github.com/habitual69/wispr-project/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
-        <a href="https://github.com/habitual69/wispr-project/actions" target="_blank" rel="noopener">CI Builds</a>
-        <a href="https://github.com/habitual69/wispr-project/blob/main/README.md" target="_blank" rel="noopener">Documentation</a>
+        <a href="https://github.com/habitual69/flowrust" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/habitual69/flowrust/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <a href="https://github.com/habitual69/flowrust/actions" target="_blank" rel="noopener">CI Builds</a>
+        <a href="https://github.com/habitual69/flowrust/blob/main/README.md" target="_blank" rel="noopener">Documentation</a>
       </div>
     </div>
   </footer>

@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 VERSION="$(awk -F'"' '/^version =/{print $2; exit}' Cargo.toml)"
 DPKG_ARCH="$(dpkg --print-architecture)"
-PKG_NAME="wispr-flow"
+PKG_NAME="flowrust"
 OUT_DIR="${ROOT_DIR}/dist"
 STAGE_DIR="${ROOT_DIR}/target/deb-stage/${PKG_NAME}_${VERSION}_${DPKG_ARCH}"
 
@@ -15,7 +15,7 @@ if [[ "${WISPR_UNIX_HOTKEY:-0}" == "1" ]]; then
     FEATURES+=(--features unix-global-hotkey)
 fi
 
-echo "==> Building wispr v${VERSION} (${DPKG_ARCH}) in release mode..."
+echo "==> Building ${PKG_NAME} v${VERSION} (${DPKG_ARCH}) in release mode..."
 cargo build --release "${FEATURES[@]}"
 
 rm -rf "$STAGE_DIR"
@@ -26,13 +26,13 @@ mkdir -p \
     "${STAGE_DIR}/etc/xdg/autostart" \
     "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps"
 
-install -m 0755 "${ROOT_DIR}/target/release/wispr" "${STAGE_DIR}/usr/bin/wispr"
-install -m 0644 "${ROOT_DIR}/packaging/ubuntu/wispr-flow.desktop" "${STAGE_DIR}/usr/share/applications/wispr-flow.desktop"
-install -m 0644 "${ROOT_DIR}/packaging/ubuntu/wispr-flow-autostart.desktop" "${STAGE_DIR}/etc/xdg/autostart/wispr-flow.desktop"
-install -m 0644 "${ROOT_DIR}/assets/wispr-flow.svg" "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/wispr-flow.svg"
+install -m 0755 "${ROOT_DIR}/target/release/flowrust" "${STAGE_DIR}/usr/bin/flowrust"
+install -m 0644 "${ROOT_DIR}/packaging/ubuntu/flowrust.desktop" "${STAGE_DIR}/usr/share/applications/flowrust.desktop"
+install -m 0644 "${ROOT_DIR}/packaging/ubuntu/flowrust-autostart.desktop" "${STAGE_DIR}/etc/xdg/autostart/flowrust.desktop"
+install -m 0644 "${ROOT_DIR}/assets/wispr-flow.svg" "${STAGE_DIR}/usr/share/icons/hicolor/scalable/apps/flowrust.svg"
 
 cat > "${STAGE_DIR}/DEBIAN/conffiles" <<'EOF'
-/etc/xdg/autostart/wispr-flow.desktop
+/etc/xdg/autostart/flowrust.desktop
 EOF
 
 cat > "${STAGE_DIR}/DEBIAN/control" <<EOF
@@ -41,14 +41,15 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: ${DPKG_ARCH}
-Maintainer: Wispr Flow CLI Contributors
+Maintainer: Open-Source Contributors <https://github.com/habitual69/flowrust>
 Depends: libc6, libasound2t64 | libasound2, libgl1, libegl1, libx11-6, libxkbcommon0, ca-certificates
 Recommends: xclip | wl-clipboard, xdotool | wtype
-Homepage: https://github.com/wisprflow
-Description: Floating voice dictation overlay, meeting notetaker & MCP server
- Lightweight Rust floating voice pill overlay with live streaming dictation,
- WASAPI/PipeWire meeting transcription, and headless stdio MCP integration.
- Installs /etc/xdg/autostart/wispr-flow.desktop for automatic login launch.
+Homepage: https://github.com/habitual69/flowrust
+Description: FlowRust - unofficial lightweight Rust dictation overlay & CLI
+ Independent open-source client written in Rust for low-spec systems with live
+ streaming dictation, meeting notes, and stdio MCP integration.
+ Requires your own valid Wispr Flow account and active subscription.
+ Installs /etc/xdg/autostart/flowrust.desktop for automatic login launch.
 EOF
 
 cat > "${STAGE_DIR}/DEBIAN/postinst" <<'EOF'

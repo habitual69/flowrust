@@ -28,5 +28,5 @@ jobs:
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wispr-flow-ubuntu-deb
+          name: flowrust-ubuntu-deb
           path: dist/*.deb

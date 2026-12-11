@@ -223,7 +223,7 @@ fn extract_client_id(claims: &JwtClaims) -> Option<String> {
 pub fn load_auth(session_path: &Path) -> Result<AuthCredentials, String> {
     let raw = fs::read_to_string(session_path).map_err(|e| {
         format!(
-            "Failed to read {}: {e}. Run `wispr.exe login` or copy session.json here.",
+            "Failed to read {}: {e}. Run `flowrust login` or copy session.json here.",
             session_path.display()
         )
     })?;
@@ -365,7 +365,7 @@ pub async fn refresh_workos_session(
 ) -> Result<AuthCredentials, String> {
     if is_supabase_token(&creds.access_token) {
         return Err(
-            "Supabase session cannot be refreshed via WorkOS; run `wispr.exe login` if expired."
+            "Supabase session cannot be refreshed via WorkOS; run `flowrust login` if expired."
                 .to_string(),
         );
     }
@@ -374,7 +374,7 @@ pub async fn refresh_workos_session(
         .refresh_token
         .as_deref()
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "No refreshToken in session.json; run `wispr.exe login`.".to_string())?;
+        .ok_or_else(|| "No refreshToken in session.json; run `flowrust login`.".to_string())?;
 
     let client_id = if is_workos_client_id(&creds.client_id) {
         creds.client_id.as_str()
@@ -408,7 +408,7 @@ pub async fn refresh_workos_session(
         .map_err(|e| format!("Failed reading WorkOS refresh response: {e}"))?;
     if !status.is_success() {
         return Err(format!(
-            "WorkOS refresh failed (HTTP {status}): {text}. Try `wispr.exe login`."
+            "WorkOS refresh failed (HTTP {status}): {text}. Try `flowrust login`."
         ));
     }
 
@@ -530,7 +530,7 @@ pub async fn load_or_refresh_from_paths(paths: &SessionPaths) -> Result<AuthCred
 
     Err(last_err.unwrap_or_else(|| {
         format!(
-            "Failed to read {}: no valid session.json found. Run `wispr.exe login`.",
+            "Failed to read {}: no valid session.json found. Run `flowrust login`.",
             paths.primary.display()
         )
     }))

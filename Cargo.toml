@@ -1,13 +1,13 @@
 [package]
-name = "wispr-cli"
-version = "0.2.0"
+name = "flowrust"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/habitual69/wispr-project"
-description = "Unofficial lightweight Rust desktop overlay & CLI for Wispr Flow (requires an active account)"
+repository = "https://github.com/habitual69/flowrust"
+description = "FlowRust — unofficial lightweight Rust desktop overlay & CLI for Wispr Flow (requires an active account)"
 
 [[bin]]
-name = "wispr"
+name = "flowrust"
 path = "src/main.rs"
 
 [features]
@@ -43,16 +43,16 @@ codegen-units = 1
 strip = true
 
 [package.metadata.deb]
-name = "wispr-flow"
-maintainer = "Wispr Flow CLI Contributors"
+name = "flowrust"
+maintainer = "Open-Source Contributors <https://github.com/habitual69/flowrust>"
 section = "utils"
 priority = "optional"
 depends = "$auto, libc6, libasound2t64 | libasound2, libgl1, libegl1, libx11-6, libxkbcommon0, ca-certificates"
 recommends = "xclip | wl-clipboard, xdotool | wtype"
 assets = [
-    ["target/release/wispr", "usr/bin/wispr", "755"],
-    ["packaging/ubuntu/wispr-flow.desktop", "usr/share/applications/wispr-flow.desktop", "644"],
-    ["packaging/ubuntu/wispr-flow-autostart.desktop", "etc/xdg/autostart/wispr-flow.desktop", "644"],
-    ["assets/wispr-flow.svg", "usr/share/icons/hicolor/scalable/apps/wispr-flow.svg", "644"],
+    ["target/release/flowrust", "usr/bin/flowrust", "755"],
+    ["packaging/ubuntu/flowrust.desktop", "usr/share/applications/flowrust.desktop", "644"],
+    ["packaging/ubuntu/flowrust-autostart.desktop", "etc/xdg/autostart/flowrust.desktop", "644"],
+    ["assets/wispr-flow.svg", "usr/share/icons/hicolor/scalable/apps/flowrust.svg", "644"],
 ]
-conf-files = ["/etc/xdg/autostart/wispr-flow.desktop"]
+conf-files = ["/etc/xdg/autostart/flowrust.desktop"]

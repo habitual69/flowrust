@@ -1,65 +1,145 @@
-name: Release Windows & Ubuntu Binaries
+name: Release All Platforms
 
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.2.1; defaults to v<Cargo.toml version>)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
+  resolve-meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          CARGO_VER="$(awk -F'"' '/^version =/{print $2; exit}' Cargo.toml)"
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="v${CARGO_VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${CARGO_VER}" >> "$GITHUB_OUTPUT"
+
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Run Windows tests
+        run: cargo test --release
       - name: Build Windows release binary
         run: cargo build --release
-      - name: Prepare Windows artifact
+      - name: Package Windows artifacts
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target\release\wispr.exe dist\wispr-windows-x86_64.exe
+          New-Item -ItemType Directory -Force dist\win | Out-Null
+          Copy-Item target\release\flowrust.exe dist\flowrust-windows-x86_64.exe
+          Copy-Item target\release\flowrust.exe dist\win\flowrust.exe
+          Copy-Item README.md, LICENSE dist\win\
+          Compress-Archive -Path dist\win\* -DestinationPath dist\flowrust-windows-x86_64.zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: wispr-windows
-          path: dist/wispr-windows-x86_64.exe
+          name: release-windows
+          path: |
+            dist/flowrust-windows-x86_64.exe
+            dist/flowrust-windows-x86_64.zip
 
-  build-ubuntu:
+  build-linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Ubuntu build dependencies
+      - name: Install Linux audio and windowing dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             build-essential pkg-config dpkg-dev \
             libasound2-dev libgl1-mesa-dev libegl1-mesa-dev \
-            libx11-dev libxkbcommon-dev libwayland-dev \
-            libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev
-      - name: Build Ubuntu .deb package
+            libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev
+      - name: Run Linux tests
+        run: cargo test --release
+      - name: Build Ubuntu .deb package and portable Linux tarball
         run: |
           chmod +x packaging/ubuntu/build-deb.sh
           ./packaging/ubuntu/build-deb.sh
+          mkdir -p dist/linux-tar
+          cp target/release/flowrust README.md LICENSE dist/linux-tar/
+          tar -C dist/linux-tar -czf dist/flowrust-linux-x86_64.tar.gz flowrust README.md LICENSE
       - uses: actions/upload-artifact@v4
         with:
-          name: wispr-ubuntu-deb
-          path: dist/*.deb
+          name: release-linux
+          path: |
+            dist/*.deb
+            dist/flowrust-linux-x86_64.tar.gz
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Run macOS tests
+        run: cargo test --release
+      - name: Build macOS Apple Silicon (aarch64) & Intel (x86_64) binaries
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p dist/arm64 dist/x64 dist/universal
+          cp target/aarch64-apple-darwin/release/flowrust README.md LICENSE dist/arm64/
+          tar -C dist/arm64 -czf dist/flowrust-macos-aarch64.tar.gz flowrust README.md LICENSE
+          cp target/x86_64-apple-darwin/release/flowrust README.md LICENSE dist/x64/
+          tar -C dist/x64 -czf dist/flowrust-macos-x86_64.tar.gz flowrust README.md LICENSE
+          lipo -create \
+            target/aarch64-apple-darwin/release/flowrust \
+            target/x86_64-apple-darwin/release/flowrust \
+            -output dist/universal/flowrust
+          chmod +x dist/universal/flowrust
+          cp README.md LICENSE dist/universal/
+          tar -C dist/universal -czf dist/flowrust-macos-universal.tar.gz flowrust README.md LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            dist/flowrust-macos-aarch64.tar.gz
+            dist/flowrust-macos-x86_64.tar.gz
+            dist/flowrust-macos-universal.tar.gz
 
   publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ build-windows, build-ubuntu ]
+    needs: [ resolve-meta, build-windows, build-linux, build-macos ]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
-      - name: Create GitHub Release
+      - name: Flatten release files and generate SHA256SUMS.txt
+        run: |
+          mkdir -p release-out
+          find release-assets -type f -exec mv -t release-out {} +
+          (cd release-out && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-out
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release-assets/wispr-windows/wispr-windows-x86_64.exe
-            release-assets/wispr-ubuntu-deb/*.deb
+          tag_name: ${{ needs.resolve-meta.outputs.tag }}
+          name: "FlowRust ${{ needs.resolve-meta.outputs.tag }}"
+          generate_release_notes: true
+          make_latest: true
+          files: release-out/*
