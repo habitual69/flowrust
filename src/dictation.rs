@@ -263,14 +263,15 @@ pub async fn connect_grpc_channel() -> Result<Channel, String> {
         .map_err(|e| format!("Failed to connect to {GRPC_ENDPOINT}: {e}"))
 }
 
-/// Reuse a recently warmed gRPC `Channel` (<= 45s old) or establish a fresh TLS HTTP/2 connection.
+/// Reuse a recently warmed gRPC `Channel` (<= 300s old; HTTP/2 keepalive pings every 10s)
+/// or establish a fresh TLS HTTP/2 connection.
 pub async fn warm_or_connect_channel(
     cache: &tokio::sync::Mutex<Option<(Channel, Instant)>>,
 ) -> Result<Channel, String> {
     {
         let guard = cache.lock().await;
         if let Some((ref chan, created_at)) = *guard {
-            if created_at.elapsed() < Duration::from_secs(45) {
+            if created_at.elapsed() < Duration::from_secs(300) {
                 return Ok(chan.clone());
             }
         }
@@ -279,6 +280,14 @@ pub async fn warm_or_connect_channel(
     let mut guard = cache.lock().await;
     *guard = Some((fresh.clone(), Instant::now()));
     Ok(fresh)
+}
+
+/// Drop any cached warm gRPC `Channel` (e.g. after a transport/stream error).
+pub async fn invalidate_warm_channel(
+    cache: &tokio::sync::Mutex<Option<(Channel, Instant)>>,
+) {
+    let mut guard = cache.lock().await;
+    *guard = None;
 }
 
 fn clean_edge_word(w: &str) -> String {
@@ -438,7 +447,7 @@ pub async fn transcribe_pcm_segment(
             extra_words,
             None,
         ));
-        for chunk in pcm.chunks(audio::CHUNK_BYTES * 5) {
+        for chunk in pcm.chunks(audio::CHUNK_BYTES * 12) {
             let _ = grpc_tx.send(build_audio_request(chunk.to_vec()));
         }
         let commit_started = Instant::now();
@@ -733,7 +742,7 @@ pub async fn run_dictation_session(
 
     if let Some(ref file_path) = cfg.input_file {
         let (pcm, _wav) = audio::read_validated_wav(file_path)?;
-        for chunk in pcm.chunks(audio::CHUNK_BYTES * 5) {
+        for chunk in pcm.chunks(audio::CHUNK_BYTES * 12) {
             let _ = grpc_tx.send(build_audio_request(chunk.to_vec()));
         }
         if let Ok(mut g) = commit_started_slot.lock() {
@@ -768,8 +777,9 @@ pub async fn run_dictation_session(
             let p_langs = cfg.langs.clone();
             let p_dict = dict.clone();
             let p_extra = cfg.extra_words.clone();
+            let p_use_http = cfg.use_http;
             let p_stop = stop_flag.clone();
-            let p_chan_rx = chan_rx.clone();
+            let mut p_chan_rx = chan_rx.clone();
             Some(tokio::spawn(async move {
                 struct AbortOnDrop(tokio::task::JoinHandle<()>);
                 impl Drop for AbortOnDrop {
@@ -778,37 +788,140 @@ pub async fn run_dictation_session(
                     }
                 }
 
-                const MIN_BYTES_ON_PAUSE: usize = audio::CHUNK_BYTES * 7; // ~0.35s
-                const MAX_BYTES_FOR_CHUNK: usize = audio::CHUNK_BYTES * 16; // ~0.80s
-                const OVERLAP_BYTES: usize = audio::CHUNK_BYTES * 3; // 150ms rolling context
-                const SILENCE_CHUNKS: usize = 3; // ~150ms micro-pause
+                // Responsive chunking for live word streaming:
+                // - Lower speech threshold + 100ms pre-roll preserves soft initial consonants.
+                // - Shorter 400ms first chunk gets the first word on screen fast.
+                // - Concurrent in-flight preview RPCs (up to 3) prevent RTT head-of-line stalls.
+                const SPEECH_RMS_THRESHOLD: f32 = 0.0035;
+                const PRE_ROLL_CHUNKS: usize = 2; // 100ms
+                const FIRST_CHUNK_MAX_BYTES: usize = audio::CHUNK_BYTES * 8; // ~0.40s
+                const MIN_BYTES_ON_PAUSE: usize = audio::CHUNK_BYTES * 5; // ~0.25s
+                const MAX_BYTES_FOR_CHUNK: usize = audio::CHUNK_BYTES * 11; // ~0.55s
+                const OVERLAP_BYTES: usize = audio::CHUNK_BYTES * 2; // 100ms rolling context
+                const SILENCE_CHUNKS: usize = 2; // ~100ms micro-pause
+                const MAX_IN_FLIGHT_PREVIEWS: usize = 3;
+                const PREVIEW_RPC_TIMEOUT: Duration = Duration::from_millis(2400);
 
-                let (seg_tx, mut seg_rx) = mpsc::channel::<Vec<u8>>(4);
+                let (seg_tx, mut seg_rx) = mpsc::channel::<(usize, Vec<u8>)>(8);
                 let w_stop = p_stop.clone();
                 let mut worker = AbortOnDrop(tokio::spawn(async move {
-                    let mut accumulated = String::new();
-                    while let Some(pcm) = seg_rx.recv().await {
-                        if w_stop.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let chan_opt = p_chan_rx.borrow().clone();
-                        if let Some(chan) = chan_opt {
-                            if let Ok(sum) = transcribe_pcm_segment(
-                                &p_creds,
-                                pcm,
-                                &p_langs,
-                                true, // raw ASR for fast live preview
-                                false,
-                                Some(&p_dict),
-                                &p_extra,
-                                Some(chan),
+                    let chan_opt = if p_use_http {
+                        None
+                    } else {
+                        loop {
+                            if w_stop.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            if let Some(ch) = p_chan_rx.borrow().clone() {
+                                break Some(ch);
+                            }
+                            match tokio::time::timeout(
+                                Duration::from_millis(2500),
+                                p_chan_rx.changed(),
                             )
                             .await
                             {
-                                let piece = sum.text.trim();
-                                if !piece.is_empty() && !w_stop.load(Ordering::Relaxed) {
-                                    append_dedup_words(&mut accumulated, piece);
-                                    let _ = ltx.send(LiveUpdate::Partial(accumulated.clone()));
+                                Ok(Ok(())) => continue,
+                                _ => break p_chan_rx.borrow().clone(),
+                            }
+                        }
+                    };
+
+                    if !p_use_http && chan_opt.is_none() {
+                        return;
+                    }
+
+                    let sem = Arc::new(tokio::sync::Semaphore::new(MAX_IN_FLIGHT_PREVIEWS));
+                    let (res_tx, mut res_rx) =
+                        mpsc::unbounded_channel::<(usize, Option<String>)>();
+                    let mut in_flight = 0usize;
+                    let mut pending = std::collections::BTreeMap::<usize, Option<String>>::new();
+                    let mut next_seq = 0usize;
+                    let mut accumulated = String::new();
+                    let mut seg_closed = false;
+
+                    let drain_ready = |pending: &mut std::collections::BTreeMap<usize, Option<String>>,
+                                       next_seq: &mut usize,
+                                       accumulated: &mut String| {
+                        let mut changed = false;
+                        while let Some(piece_opt) = pending.remove(next_seq) {
+                            *next_seq += 1;
+                            if let Some(piece) = piece_opt {
+                                let trimmed = piece.trim();
+                                if !trimmed.is_empty() {
+                                    append_dedup_words(accumulated, trimmed);
+                                    changed = true;
+                                }
+                            }
+                        }
+                        if changed && !w_stop.load(Ordering::Relaxed) {
+                            let _ = ltx.send(LiveUpdate::Partial(accumulated.clone()));
+                        }
+                    };
+
+                    loop {
+                        if w_stop.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        if seg_closed && in_flight == 0 {
+                            break;
+                        }
+                        tokio::select! {
+                            biased;
+                            Some((seq, piece_opt)) = res_rx.recv(), if in_flight > 0 => {
+                                in_flight -= 1;
+                                pending.insert(seq, piece_opt);
+                                drain_ready(&mut pending, &mut next_seq, &mut accumulated);
+                            }
+                            maybe_seg = seg_rx.recv(), if !seg_closed => {
+                                match maybe_seg {
+                                    Some((seq, pcm)) => {
+                                        let Ok(permit) = sem.clone().acquire_owned().await else {
+                                            break;
+                                        };
+                                        if w_stop.load(Ordering::Relaxed) {
+                                            break;
+                                        }
+                                        in_flight += 1;
+                                        let creds_c = p_creds.clone();
+                                        let langs_c = p_langs.clone();
+                                        let dict_c = p_dict.clone();
+                                        let extra_c = p_extra.clone();
+                                        let chan_c = chan_opt.clone();
+                                        let rtx = res_tx.clone();
+                                        let stop_c = w_stop.clone();
+                                        tokio::spawn(async move {
+                                            let _permit = permit;
+                                            if stop_c.load(Ordering::Relaxed) {
+                                                let _ = rtx.send((seq, None));
+                                                return;
+                                            }
+                                            let res = tokio::time::timeout(
+                                                PREVIEW_RPC_TIMEOUT,
+                                                transcribe_pcm_segment(
+                                                    &creds_c,
+                                                    pcm,
+                                                    &langs_c,
+                                                    true, // raw ASR for fast live preview
+                                                    p_use_http,
+                                                    Some(&dict_c),
+                                                    &extra_c,
+                                                    chan_c,
+                                                ),
+                                            )
+                                            .await;
+                                            let text = match res {
+                                                Ok(Ok(sum)) if !stop_c.load(Ordering::Relaxed) => {
+                                                    Some(sum.text)
+                                                }
+                                                _ => None,
+                                            };
+                                            let _ = rtx.send((seq, text));
+                                        });
+                                    }
+                                    None => {
+                                        seg_closed = true;
+                                    }
                                 }
                             }
                         }
@@ -817,20 +930,32 @@ pub async fn run_dictation_session(
 
                 let mut seg_buf = Vec::<u8>::with_capacity(MAX_BYTES_FOR_CHUNK + OVERLAP_BYTES);
                 let mut overlap_tail = Vec::<u8>::with_capacity(OVERLAP_BYTES);
+                let mut pre_roll =
+                    std::collections::VecDeque::<Vec<u8>>::with_capacity(PRE_ROLL_CHUNKS);
                 let mut has_speech = false;
                 let mut trailing_silence = 0usize;
+                let mut seq_counter = 0usize;
 
                 while let Some(chunk) = rx.recv().await {
                     if p_stop.load(Ordering::Relaxed) {
                         break;
                     }
-                    let speech = audio::pcm_has_speech(&chunk, 0.008);
+                    let speech = audio::pcm_has_speech(&chunk, SPEECH_RMS_THRESHOLD);
                     if seg_buf.is_empty() {
                         if !speech {
+                            if pre_roll.len() == PRE_ROLL_CHUNKS {
+                                pre_roll.pop_front();
+                            }
+                            pre_roll.push_back(chunk);
                             continue;
                         }
                         if !overlap_tail.is_empty() {
                             seg_buf.extend_from_slice(&overlap_tail);
+                            pre_roll.clear();
+                        } else {
+                            while let Some(pr) = pre_roll.pop_front() {
+                                seg_buf.extend_from_slice(&pr);
+                            }
                         }
                         has_speech = true;
                         trailing_silence = 0;
@@ -845,7 +970,12 @@ pub async fn run_dictation_session(
                         }
                     }
 
-                    let ready = seg_buf.len() >= MAX_BYTES_FOR_CHUNK
+                    let max_bytes = if seq_counter == 0 {
+                        FIRST_CHUNK_MAX_BYTES
+                    } else {
+                        MAX_BYTES_FOR_CHUNK
+                    };
+                    let ready = seg_buf.len() >= max_bytes
                         || (has_speech
                             && seg_buf.len() >= MIN_BYTES_ON_PAUSE
                             && trailing_silence >= SILENCE_CHUNKS);
@@ -858,7 +988,9 @@ pub async fn run_dictation_session(
                         let pcm = std::mem::take(&mut seg_buf);
                         has_speech = false;
                         trailing_silence = 0;
-                        let _ = seg_tx.try_send(pcm);
+                        let seq = seq_counter;
+                        seq_counter += 1;
+                        let _ = seg_tx.try_send((seq, pcm));
                     }
                 }
                 drop(seg_tx);

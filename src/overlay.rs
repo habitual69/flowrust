@@ -627,6 +627,15 @@ impl WisprOverlayApp {
         };
 
         self.rt.spawn(async move {
+            let warm_for_task = warm_cache.clone();
+            let channel_task = if !cfg.use_http {
+                Some(tokio::spawn(async move {
+                    dictation::warm_or_connect_channel(&warm_for_task).await
+                }))
+            } else {
+                None
+            };
+
             let active_creds = match auth::ensure_fresh_auth(&session_paths.primary, &creds).await
             {
                 Ok(updated) => {
@@ -642,15 +651,6 @@ impl WisprOverlayApp {
                     }
                     Err(_) => creds,
                 },
-            };
-
-            let warm_for_task = warm_cache.clone();
-            let channel_task = if !cfg.use_http {
-                Some(tokio::spawn(async move {
-                    dictation::warm_or_connect_channel(&warm_for_task).await
-                }))
-            } else {
-                None
             };
 
             match dictation::run_dictation_session(
@@ -696,6 +696,9 @@ impl WisprOverlayApp {
                     let _ = tx.send(WorkerMsg::DictationCancelled);
                 }
                 Err(err) => {
+                    if !cfg.use_http {
+                        dictation::invalidate_warm_channel(&warm_cache).await;
+                    }
                     let _ = tx.send(WorkerMsg::DictationError(err));
                 }
             }
