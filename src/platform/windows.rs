@@ -70,9 +70,12 @@ const GMEM_MOVEABLE: u32 = 0x0002;
 
 const INPUT_KEYBOARD: u32 = 1;
 const KEYEVENTF_KEYUP: u32 = 0x0002;
+const KEYEVENTF_UNICODE: u32 = 0x0004;
 const VK_SHIFT: u16 = 0x10;
 const VK_CONTROL: u16 = 0x11;
 const VK_MENU: u16 = 0x12;
+const VK_LWIN: u16 = 0x5B;
+const VK_RWIN: u16 = 0x5C;
 const VK_SPACE: u32 = 0x20;
 const VK_RETURN: u32 = 0x0D;
 const VK_TAB: u32 = 0x09;
@@ -127,6 +130,7 @@ const CMD_COPY_LAST: usize = 1009;
 const CMD_RESET_POS: usize = 1010;
 const CMD_REAUTH: usize = 1011;
 const CMD_QUIT: usize = 1012;
+const CMD_TYPE_TO_PASTE: usize = 1013;
 const CMD_LANG_BASE: usize = 1100;
 const CMD_HIST_BASE: usize = 1200;
 
@@ -510,6 +514,8 @@ static TRAY_ACTIVE: AtomicBool = AtomicBool::new(false);
 static TRAY_MEETING_ACTIVE: AtomicBool = AtomicBool::new(false);
 static TRAY_MEETING_DRAWER: AtomicBool = AtomicBool::new(false);
 static TRAY_AUTOPASTE: AtomicBool = AtomicBool::new(true);
+static TRAY_TYPE_TO_PASTE: AtomicBool = AtomicBool::new(false);
+static TYPING_LOCK: Mutex<()> = Mutex::new(());
 static TRAY_LIVE_PREVIEW: AtomicBool = AtomicBool::new(true);
 static TRAY_SOUND: AtomicBool = AtomicBool::new(true);
 static TRAY_CALL_DETECTED: AtomicBool = AtomicBool::new(false);
@@ -1206,7 +1212,7 @@ pub fn copy_selection_text() -> Option<String> {
     None
 }
 
-pub fn copy_and_paste_text(text: &str, auto_paste: bool) -> Result<(), String> {
+fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let byte_len = utf16.len() * std::mem::size_of::<u16>();
 
@@ -1245,17 +1251,44 @@ pub fn copy_and_paste_text(text: &str, auto_paste: bool) -> Result<(), String> {
         }
         CloseClipboard();
     }
+    Ok(())
+}
+
+fn wait_for_modifiers_release(include_ctrl: bool) {
+    let max_checks = if include_ctrl { 16 } else { 10 };
+    for _ in 0..max_checks {
+        let ctrl_down = include_ctrl && unsafe { GetAsyncKeyState(VK_CONTROL as i32) < 0 };
+        let shift_down = unsafe { GetAsyncKeyState(VK_SHIFT as i32) < 0 };
+        let alt_down = unsafe { GetAsyncKeyState(VK_MENU as i32) < 0 };
+        let win_down = unsafe {
+            GetAsyncKeyState(VK_LWIN as i32) < 0 || GetAsyncKeyState(VK_RWIN as i32) < 0
+        };
+        if !ctrl_down && !shift_down && !alt_down && !win_down {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+}
+
+pub fn copy_and_paste_text(
+    text: &str,
+    auto_paste: bool,
+    type_to_paste: bool,
+) -> Result<(), String> {
+    let clipboard_res = copy_text_to_clipboard(text);
+    if let Err(ref err) = clipboard_res {
+        if !(auto_paste && type_to_paste) {
+            return Err(err.clone());
+        }
+    }
 
     if auto_paste {
-        for _ in 0..10 {
-            let shift_down = unsafe { GetAsyncKeyState(VK_SHIFT as i32) < 0 };
-            let alt_down = unsafe { GetAsyncKeyState(VK_MENU as i32) < 0 };
-            if !shift_down && !alt_down {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(15));
+        if type_to_paste {
+            send_unicode_text(text);
+        } else {
+            wait_for_modifiers_release(false);
+            send_ctrl_v();
         }
-        send_ctrl_v();
     }
     Ok(())
 }
@@ -1273,6 +1306,115 @@ fn key_input(vk: u16, up: bool) -> Input {
             }),
         },
     }
+}
+
+fn unicode_input(scan: u16, up: bool) -> Input {
+    Input {
+        r#type: INPUT_KEYBOARD,
+        u: InputUnion {
+            ki: std::mem::ManuallyDrop::new(KeybdInput {
+                w_vk: 0,
+                w_scan: scan,
+                dw_flags: KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { 0 },
+                time: 0,
+                dw_extra_info: 0,
+            }),
+        },
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TypingStep {
+    Key(u16),
+    UnicodeUnits(Vec<u16>),
+}
+
+fn typing_steps_for_text(text: &str) -> Vec<TypingStep> {
+    let mut steps = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                steps.push(TypingStep::Key(VK_RETURN as u16));
+            }
+            '\n' => steps.push(TypingStep::Key(VK_RETURN as u16)),
+            '\t' => steps.push(TypingStep::Key(VK_TAB as u16)),
+            _ => {
+                let mut buf = [0u16; 2];
+                let units = ch.encode_utf16(&mut buf);
+                steps.push(TypingStep::UnicodeUnits(units.to_vec()));
+            }
+        }
+    }
+    steps
+}
+
+/// Inject text directly as OS-level Unicode keyboard events (`KEYEVENTF_UNICODE`)
+/// so websites/apps that disable `Ctrl+V` or `paste` events still receive the text.
+fn send_unicode_text(text: &str) {
+    let steps = typing_steps_for_text(text);
+    if steps.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _guard = TYPING_LOCK.lock();
+        wait_for_modifiers_release(true);
+
+        let mut release_inputs = Vec::with_capacity(3);
+        unsafe {
+            if GetAsyncKeyState(VK_CONTROL as i32) < 0 {
+                release_inputs.push(key_input(VK_CONTROL, true));
+            }
+            if GetAsyncKeyState(VK_SHIFT as i32) < 0 {
+                release_inputs.push(key_input(VK_SHIFT, true));
+            }
+            if GetAsyncKeyState(VK_MENU as i32) < 0 {
+                release_inputs.push(key_input(VK_MENU, true));
+            }
+            if !release_inputs.is_empty() {
+                SendInput(
+                    release_inputs.len() as u32,
+                    release_inputs.as_ptr(),
+                    std::mem::size_of::<Input>() as i32,
+                );
+            }
+        }
+
+        for step in steps {
+            let mut inputs = Vec::with_capacity(4);
+            match step {
+                TypingStep::Key(vk) => {
+                    inputs.push(key_input(vk, false));
+                    inputs.push(key_input(vk, true));
+                }
+                TypingStep::UnicodeUnits(units) => {
+                    for &u in &units {
+                        inputs.push(unicode_input(u, false));
+                    }
+                    for &u in &units {
+                        inputs.push(unicode_input(u, true));
+                    }
+                }
+            }
+            let sent = unsafe {
+                SendInput(
+                    inputs.len() as u32,
+                    inputs.as_ptr(),
+                    std::mem::size_of::<Input>() as i32,
+                )
+            };
+            if sent == 0 {
+                eprintln!(
+                    "Warning: Direct typing SendInput was blocked (target window may be elevated)."
+                );
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    });
 }
 
 fn send_ctrl_v() {
@@ -1398,6 +1540,7 @@ fn show_tray_context_menu(hwnd: Hwnd) {
         let meeting_active = TRAY_MEETING_ACTIVE.load(Ordering::Relaxed);
         let drawer_open = TRAY_MEETING_DRAWER.load(Ordering::Relaxed);
         let auto_paste = TRAY_AUTOPASTE.load(Ordering::Relaxed);
+        let type_to_paste = TRAY_TYPE_TO_PASTE.load(Ordering::Relaxed);
         let live_preview = TRAY_LIVE_PREVIEW.load(Ordering::Relaxed);
         let sound = TRAY_SOUND.load(Ordering::Relaxed);
         let autostart = is_autostart_enabled();
@@ -1435,6 +1578,7 @@ fn show_tray_context_menu(hwnd: Hwnd) {
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
 
         let paste_label = to_wide("Auto-Paste into Active App");
+        let type_label = to_wide("Type Instead of Ctrl+V (Bypass Paste Blocks)");
         let preview_label = to_wide("Live Streaming Preview");
         let sound_label = to_wide("Audio Feedback Chimes");
         let start_label = to_wide("Launch at Startup");
@@ -1443,6 +1587,12 @@ fn show_tray_context_menu(hwnd: Hwnd) {
             MF_STRING | if auto_paste { MF_CHECKED } else { 0 },
             CMD_AUTOPASTE,
             paste_label.as_ptr(),
+        );
+        AppendMenuW(
+            menu,
+            MF_STRING | if type_to_paste { MF_CHECKED } else { 0 },
+            CMD_TYPE_TO_PASTE,
+            type_label.as_ptr(),
         );
         AppendMenuW(
             menu,
@@ -1519,7 +1669,7 @@ fn show_tray_context_menu(hwnd: Hwnd) {
         AppendMenuW(menu, MF_STRING, CMD_RESET_POS, reset_pos_label.as_ptr());
         AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
         let auth_label = to_wide("Re-authenticate...");
-        let quit_label = to_wide("Quit Wispr Flow");
+        let quit_label = to_wide("Quit flowRust");
         AppendMenuW(menu, MF_STRING, CMD_REAUTH, auth_label.as_ptr());
         AppendMenuW(menu, MF_STRING, CMD_QUIT, quit_label.as_ptr());
 
@@ -1686,6 +1836,7 @@ unsafe extern "system" fn tray_wnd_proc(
                 CMD_BOOKMARK => emit_event(PlatformEvent::BookmarkMeeting),
                 CMD_MEETING_DRAWER => emit_event(PlatformEvent::ToggleMeetingDrawer),
                 CMD_AUTOPASTE => emit_event(PlatformEvent::ToggleAutoPaste),
+                CMD_TYPE_TO_PASTE => emit_event(PlatformEvent::ToggleTypeToPaste),
                 CMD_LIVE_PREVIEW => emit_event(PlatformEvent::ToggleLivePreview),
                 CMD_SOUND => emit_event(PlatformEvent::ToggleSoundFeedback),
                 CMD_AUTOSTART => emit_event(PlatformEvent::ToggleAutostart),
@@ -1887,6 +2038,7 @@ pub fn update_tray_state(
     drawer_open: bool,
     status_code: u8,
     auto_paste: bool,
+    type_to_paste: bool,
     live_preview: bool,
     sound_feedback: bool,
     call_detected: bool,
@@ -1897,6 +2049,7 @@ pub fn update_tray_state(
     TRAY_MEETING_ACTIVE.store(meeting_active, Ordering::Relaxed);
     TRAY_MEETING_DRAWER.store(drawer_open, Ordering::Relaxed);
     TRAY_AUTOPASTE.store(auto_paste, Ordering::Relaxed);
+    TRAY_TYPE_TO_PASTE.store(type_to_paste, Ordering::Relaxed);
     TRAY_LIVE_PREVIEW.store(live_preview, Ordering::Relaxed);
     TRAY_SOUND.store(sound_feedback, Ordering::Relaxed);
     TRAY_HAS_TRANSCRIPT.store(has_transcript, Ordering::Relaxed);
@@ -1939,5 +2092,32 @@ pub fn shutdown_tray() {
         unsafe {
             PostMessageW(hwnd, WM_APP_EXIT_TRAY, 0, 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typing_steps_handles_newlines_tabs_unicode_and_surrogates() {
+        let steps = typing_steps_for_text("Hi\r\nthere\t₹🚀!");
+        assert_eq!(
+            steps,
+            vec![
+                TypingStep::UnicodeUnits(vec![b'H' as u16]),
+                TypingStep::UnicodeUnits(vec![b'i' as u16]),
+                TypingStep::Key(VK_RETURN as u16),
+                TypingStep::UnicodeUnits(vec![b't' as u16]),
+                TypingStep::UnicodeUnits(vec![b'h' as u16]),
+                TypingStep::UnicodeUnits(vec![b'e' as u16]),
+                TypingStep::UnicodeUnits(vec![b'r' as u16]),
+                TypingStep::UnicodeUnits(vec![b'e' as u16]),
+                TypingStep::Key(VK_TAB as u16),
+                TypingStep::UnicodeUnits(vec![0x20B9]),
+                TypingStep::UnicodeUnits(vec![0xD83D, 0xDE80]),
+                TypingStep::UnicodeUnits(vec![b'!' as u16]),
+            ]
+        );
     }
 }

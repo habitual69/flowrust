@@ -326,19 +326,39 @@ pub fn copy_selection_text() -> Option<String> {
     }
 }
 
-pub fn copy_and_paste_text(text: &str, auto_paste: bool) -> Result<(), String> {
+pub fn copy_and_paste_text(text: &str, auto_paste: bool, type_to_paste: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         if !pipe_to_cmd("pbcopy", &[], text) {
-            return Err("Failed to copy to clipboard via pbcopy.".to_string());
+            if !(auto_paste && type_to_paste) {
+                return Err("Failed to copy to clipboard via pbcopy.".to_string());
+            }
         }
         if auto_paste {
-            let _ = Command::new("osascript")
-                .args([
-                    "-e",
-                    "tell application \"System Events\" to keystroke \"v\" using command down",
-                ])
-                .status();
+            if type_to_paste {
+                let owned = text.to_string();
+                std::thread::spawn(move || {
+                    let _ = Command::new("osascript")
+                        .args([
+                            "-e",
+                            "on run argv",
+                            "-e",
+                            "tell application \"System Events\" to keystroke (item 1 of argv)",
+                            "-e",
+                            "end run",
+                            "--",
+                            &owned,
+                        ])
+                        .status();
+                });
+            } else {
+                let _ = Command::new("osascript")
+                    .args([
+                        "-e",
+                        "tell application \"System Events\" to keystroke \"v\" using command down",
+                    ])
+                    .status();
+            }
         }
         Ok(())
     }
@@ -348,11 +368,22 @@ pub fn copy_and_paste_text(text: &str, auto_paste: bool) -> Result<(), String> {
             && pipe_to_cmd("wl-copy", &[], text))
             || pipe_to_cmd("xclip", &["-selection", "clipboard"], text)
             || pipe_to_cmd("xsel", &["--clipboard", "--input"], text);
-        if !copied {
+        if !copied && !(auto_paste && type_to_paste) {
             return Err("Install wl-copy (Wayland) or xclip/xsel (X11) for clipboard support.".to_string());
         }
         if auto_paste {
-            if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            if type_to_paste {
+                let owned = text.to_string();
+                std::thread::spawn(move || {
+                    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+                        let _ = Command::new("wtype").args(["--", &owned]).status();
+                    } else {
+                        let _ = Command::new("xdotool")
+                            .args(["type", "--clearmodifiers", "--delay", "2", "--", &owned])
+                            .status();
+                    }
+                });
+            } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
                 let _ = Command::new("wtype")
                     .args(["-M", "ctrl", "-k", "v", "-m", "ctrl"])
                     .status();
@@ -485,6 +516,7 @@ pub fn update_tray_state(
     _drawer_open: bool,
     _status_code: u8,
     _auto_paste: bool,
+    _type_to_paste: bool,
     _live_preview: bool,
     _sound_feedback: bool,
     _call_detected: bool,

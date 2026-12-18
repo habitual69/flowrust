@@ -930,6 +930,7 @@ impl WisprOverlayApp {
             self.show_meeting_drawer,
             status_code,
             self.auto_paste,
+            self.app_cfg.type_to_paste,
             self.app_cfg.show_live_preview,
             self.app_cfg.sound_feedback,
             self.call_detected,
@@ -991,6 +992,11 @@ impl WisprOverlayApp {
                     save_overlay_state(&self.state_path, &self.state);
                     self.sync_tray_state();
                 }
+                PlatformEvent::ToggleTypeToPaste => {
+                    self.app_cfg.type_to_paste = !self.app_cfg.type_to_paste;
+                    let _ = self.app_cfg.save();
+                    self.sync_tray_state();
+                }
                 PlatformEvent::ToggleLivePreview => {
                     self.app_cfg.show_live_preview = !self.app_cfg.show_live_preview;
                     let _ = self.app_cfg.save();
@@ -1030,12 +1036,16 @@ impl WisprOverlayApp {
                 }
                 PlatformEvent::CopyLastTranscript => {
                     if let Some(ref text) = self.last_transcript {
-                        let _ = platform::copy_and_paste_text(text, false);
+                        let _ = platform::copy_and_paste_text(text, false, false);
                     }
                 }
                 PlatformEvent::CopyHistoryItem(text) => {
                     self.last_transcript = Some(text.clone());
-                    let _ = platform::copy_and_paste_text(&text, self.auto_paste);
+                    let _ = platform::copy_and_paste_text(
+                        &text,
+                        self.auto_paste,
+                        self.app_cfg.type_to_paste,
+                    );
                     self.sync_tray_state();
                 }
                 PlatformEvent::ReloadConfig => {
@@ -1120,14 +1130,23 @@ impl WisprOverlayApp {
                         self.last_transcript = Some(trimmed.to_string());
                         config::save_last_dictation(trimmed);
                         history::append_dictation(trimmed, app.as_deref());
-                        if let Err(err) = platform::copy_and_paste_text(trimmed, self.auto_paste)
-                        {
+                        if let Err(err) = platform::copy_and_paste_text(
+                            trimmed,
+                            self.auto_paste,
+                            self.app_cfg.type_to_paste,
+                        ) {
                             eprintln!("Clipboard/paste warning: {err}");
                         }
                         let now = Instant::now();
                         self.flash_success_until = Some(now + Duration::from_millis(850));
                         let wc = trimmed.split_whitespace().count();
-                        let verb = if self.auto_paste { "Pasted" } else { "Copied" };
+                        let verb = if !self.auto_paste {
+                            "Copied"
+                        } else if self.app_cfg.type_to_paste {
+                            "Typed"
+                        } else {
+                            "Pasted"
+                        };
                         let unit = if wc == 1 { "word" } else { "words" };
                         self.toast_state = Some(OverlayToast {
                             message: format!("{verb} {wc} {unit}"),
@@ -1869,7 +1888,7 @@ impl WisprOverlayApp {
         );
         if resp.clicked() && toast.tone == ToastTone::Success {
             if let Some(ref txt) = self.last_transcript {
-                let _ = platform::copy_and_paste_text(txt, false);
+                let _ = platform::copy_and_paste_text(txt, false, false);
                 self.flash_success_until = Some(Instant::now() + Duration::from_millis(550));
             }
         }
@@ -2176,6 +2195,13 @@ impl WisprOverlayApp {
                         if ui.checkbox(&mut self.auto_paste, "Auto-Paste").changed() {
                             self.state.auto_paste = Some(self.auto_paste);
                             save_overlay_state(&self.state_path, &self.state);
+                            close_menu = true;
+                        }
+                        if ui
+                            .checkbox(&mut self.app_cfg.type_to_paste, "Type Instead of Ctrl+V")
+                            .changed()
+                        {
+                            let _ = self.app_cfg.save();
                             close_menu = true;
                         }
                         if ui

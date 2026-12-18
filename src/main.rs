@@ -129,6 +129,10 @@ enum Command {
         save_audio: bool,
         #[arg(long)]
         no_save_audio: bool,
+        #[arg(long)]
+        type_to_paste: bool,
+        #[arg(long)]
+        no_type_to_paste: bool,
     },
     /// List available microphone and loopback audio devices
     Audio,
@@ -627,6 +631,8 @@ fn main() {
                 loopback,
                 save_audio,
                 no_save_audio,
+                type_to_paste,
+                no_type_to_paste,
             }) => {
                 let mut cfg = AppConfig::load();
                 let mut changed = false;
@@ -693,6 +699,13 @@ fn main() {
                     changed = true;
                 } else if no_save_audio {
                     cfg.save_meeting_audio = false;
+                    changed = true;
+                }
+                if type_to_paste {
+                    cfg.type_to_paste = true;
+                    changed = true;
+                } else if no_type_to_paste {
+                    cfg.type_to_paste = false;
                     changed = true;
                 }
                 if changed {

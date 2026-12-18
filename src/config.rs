@@ -164,6 +164,9 @@ pub struct AppConfig {
     /// Automatically generate summary & action items when a meeting ends (if LLM key configured).
     #[serde(default = "default_true")]
     pub auto_summarize: bool,
+    /// Simulate direct Unicode keystroke typing instead of `Ctrl+V` when auto-pasting
+    /// (bypasses websites/apps that block clipboard paste or keyboard shortcuts).
+    pub type_to_paste: bool,
     /// Include Obsidian-compatible YAML frontmatter at the top of meeting `.md` files.
     #[serde(default = "default_true")]
     pub obsidian_frontmatter: bool,
@@ -193,6 +196,7 @@ impl Default for AppConfig {
             show_live_preview: true,
             call_detection: true,
             auto_summarize: true,
+            type_to_paste: false,
             obsidian_frontmatter: true,
             autostart: None,
             llm: LlmConfig::default(),

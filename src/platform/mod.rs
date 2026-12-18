@@ -18,6 +18,7 @@ pub enum PlatformEvent {
     StopMeeting,
     BookmarkMeeting,
     ToggleAutoPaste,
+    ToggleTypeToPaste,
     ToggleLivePreview,
     ToggleMeetingDrawer,
     ToggleSoundFeedback,
